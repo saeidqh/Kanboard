@@ -7,6 +7,7 @@ use Kanboard\Plugin\HierarchicalRoles\Model\HierarchicalRoleModel;
 use Kanboard\Plugin\HierarchicalRoles\Model\HierarchicalRoleUserModel;
 use Kanboard\Plugin\HierarchicalRoles\Model\AccessModuleModel;
 use Kanboard\Plugin\HierarchicalRoles\Model\RoleAccessModel;
+use Kanboard\Plugin\HierarchicalRoles\Model\PermissionModel;
 
 class HierarchicalRoleController extends BaseController
 {
@@ -328,4 +329,69 @@ class HierarchicalRoleController extends BaseController
             'project_id' => $project['id'],
         )));
     }
+
+    /**
+     * Action-level permissions for a selected organizational role.
+     */
+    public function permissions()
+    {
+        $project = $this->checkAccess();
+        if (!$project) return;
+
+        $roleId = $this->request->getIntegerParam('role_id');
+        $roleModel = new HierarchicalRoleModel($this->container);
+        $roles = $roleModel->getAllByProject($project['id']);
+        $selectedRole = $roleId ? $roleModel->getById($roleId) : null;
+
+        if ($selectedRole && (int) $selectedRole['project_id'] !== (int) $project['id']) {
+            $selectedRole = null;
+        }
+
+        $permissionModel = new PermissionModel($this->container);
+        $permissions = $permissionModel->getAll();
+        $grantedIds = $selectedRole ? $permissionModel->getGrantedIds($project['id'], $roleId) : array();
+        $modules = $permissionModel->getModules();
+
+        $this->response->html($this->helper->layout->project('HierarchicalRoles:project/permissions', array(
+            'project' => $project,
+            'roles' => $roles,
+            'selected_role' => $selectedRole,
+            'permissions' => $permissions,
+            'granted_ids' => $grantedIds,
+            'modules' => $modules,
+            'title' => t('Action Permissions'),
+        )));
+    }
+
+    public function savePermissions()
+    {
+        $project = $this->checkAccess();
+        if (!$project) return;
+
+        $this->checkCSRFParam();
+        $values = $this->request->getValues();
+        $roleId = isset($values['role_id']) ? (int) $values['role_id'] : 0;
+        $roleModel = new HierarchicalRoleModel($this->container);
+        $role = $roleModel->getById($roleId);
+
+        if (!$role || (int) $role['project_id'] !== (int) $project['id']) {
+            $this->flash->failure(t('Invalid organizational role.'));
+            $this->response->redirect($this->helper->url->to('HierarchicalRoleController', 'permissions', array(
+                'plugin' => 'HierarchicalRoles', 'project_id' => $project['id']
+            )));
+            return;
+        }
+
+        $ids = isset($values['permissions']) && is_array($values['permissions']) ? $values['permissions'] : array();
+        $permissionModel = new PermissionModel($this->container);
+        $permissionModel->setRolePermissions($project['id'], $roleId, $ids, $this->userSession->getId());
+
+        $this->flash->success(t('Action permissions saved.'));
+        $this->response->redirect($this->helper->url->to('HierarchicalRoleController', 'permissions', array(
+            'plugin' => 'HierarchicalRoles',
+            'project_id' => $project['id'],
+            'role_id' => $roleId,
+        )));
+    }
+
 }

@@ -68,7 +68,7 @@ class Plugin extends Base
 
     public function getPluginDescription()
     {
-        return 'Organizational hierarchy for task assignment, board visibility, module access and analytics scope.';
+        return 'Organizational hierarchy, task visibility scope, and an action-permission catalog with role grants.';
     }
 
     public function getPluginAuthor()
@@ -78,7 +78,7 @@ class Plugin extends Base
 
     public function getPluginVersion()
     {
-        return '1.4.1';
+        return '2.0.1';
     }
 
     public function getPluginHomepage()

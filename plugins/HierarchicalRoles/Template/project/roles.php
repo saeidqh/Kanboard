@@ -12,6 +12,7 @@
         </li>
         <li><?= $this->url->link(t('Assign Users'), 'HierarchicalRoleController', 'users', array('plugin' => 'HierarchicalRoles', 'project_id' => $project['id'])) ?></li>
         <li><?= $this->url->link(t('Module Access'), 'HierarchicalRoleController', 'access', array('plugin' => 'HierarchicalRoles', 'project_id' => $project['id'])) ?></li>
+        <li><?= $this->url->link(t('Action Permissions'), 'HierarchicalRoleController', 'permissions', array('plugin' => 'HierarchicalRoles', 'project_id' => $project['id'])) ?></li>
     </ul>
 </div>
 

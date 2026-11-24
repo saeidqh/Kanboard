@@ -17,25 +17,6 @@
 </div>
 <?php endif ?>
 
-<?php if (! empty($task['category_id'])): ?>
-<div class="task-board-category-container task-board-category-container-color">
-    <span class="task-board-category category-<?= $this->text->e($task['category_name']) ?> <?= $task['category_color_id'] ? "color-{$task['category_color_id']}" : '' ?>">
-        <?php if (! empty($not_editable)): ?>
-            <?= $this->text->e($task['category_name']) ?>
-        <?php else: ?>
-            <?= $this->url->link(
-                $this->text->e($task['category_name']),
-                'TaskModificationController',
-                'edit',
-                array('task_id' => $task['id'], 'project_id' => $task['project_id']),
-                false,
-                'js-modal-medium'
-            ) ?>
-        <?php endif ?>
-    </span>
-</div>
-<?php endif ?>
-
 <?php
 // پیشرفت دستی از metadata پلاگین ManualProgress
 $raw = $this->task->taskMetadataModel->get($task['id'], 'manual_progress', null);
@@ -61,12 +42,13 @@ $progress_label = $hasValue ? ($progress_percent . '%') : '';
 
 <div class="task-board-icons">
     <div class="task-board-icons-row">
-        <?= $this->hook->render('template:board:task:icons', array('task' => $task)) ?>
-    </div>
-</div>
+        <?php if (! empty($task['date_due'])): ?>
+            <span class="task-date <?= time() > $task['date_due'] ? 'task-date-overdue' : (date('Y-m-d', $task['date_due']) === date('Y-m-d') ? 'task-date-today' : '') ?>">
+                <i class="fa fa-calendar"></i>
+                <?= $this->dt->datetime($task['date_due']) ?>
+            </span>
+        <?php endif ?>
 
-<div class="task-board-icons">
-    <div class="task-board-icons-row">
         <?= $this->hook->render('template:board:task:icons', array('task' => $task)) ?>
     </div>
 </div>

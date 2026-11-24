@@ -53,59 +53,22 @@ class HierarchicalRoleHelper extends Base
     }
 
     /**
-     * Whether current user sees FULL project analytics (all users/tasks).
-     * True for: app admin OR hierarchical role level = 1
+     * Only application administrators have full-project analytics visibility.
+     * Other users are scoped to their own user ID.
      */
     public function seesFullProjectAnalytics($projectId)
     {
-        if ($this->userSession->isAdmin()) {
-            return true;
-        }
-
-        $userId = (int) $this->userSession->getId();
-        $roleUserModel = new HierarchicalRoleUserModel($this->container);
-        $roleId = $roleUserModel->getRoleIdForUser($projectId, $userId);
-
-        if (!$roleId) {
-            return false;
-        }
-
-        $roleModel = new HierarchicalRoleModel($this->container);
-        $role = $roleModel->getById($roleId);
-
-        return $role && (int) $role['level'] === 1;
+        return $this->userSession->isAdmin();
     }
 
     /**
-     * User IDs whose data the current user may see in analytics / sunburst.
-     *
-     * Returns:
-     *   null  → no restriction (full project: admin or Level 1)
-     *   int[] → only these user ids (self + subordinates under the role tree)
+     * User IDs visible to analytics: admin => null (unrestricted), others => [self].
      */
     public function getAnalyticsVisibleUserIds($projectId)
     {
-        if ($this->seesFullProjectAnalytics($projectId)) {
-            return null;
-        }
-
+        if ($this->seesFullProjectAnalytics($projectId)) return null;
         $userId = (int) $this->userSession->getId();
-        $roleUserModel = new HierarchicalRoleUserModel($this->container);
-        $roleModel = new HierarchicalRoleModel($this->container);
-
-        $myRoleId = $roleUserModel->getRoleIdForUser($projectId, $userId);
-
-        // No role → only self
-        if (!$myRoleId) {
-            return array($userId);
-        }
-
-        $descendantRoleIds = $roleModel->getDescendantIds($myRoleId);
-        $allowedRoleIds = array_merge(array($myRoleId), $descendantRoleIds);
-        $userIds = $roleUserModel->getUsersByRoleIds($allowedRoleIds);
-        $userIds[] = $userId;
-
-        return array_values(array_unique(array_map('intval', $userIds)));
+        return $userId > 0 ? array($userId) : array();
     }
 
     /**
@@ -216,7 +179,7 @@ class HierarchicalRoleHelper extends Base
 
     /**
      * Whether current user sees ALL tasks on the board (no row filter).
-     * Admin or hierarchical Level 1.
+     * Application administrators only.
      */
     public function seesFullBoard($projectId)
     {
@@ -224,55 +187,54 @@ class HierarchicalRoleHelper extends Base
     }
 
     /**
-     * Apply board/list visibility on a PicoDb task query (by reference).
-     *
-     * Rules for restricted users:
-     *   - tasks they CREATED (creator_id = me)  → can track stage & progress
-     *   - tasks ASSIGNED to them (owner_id = me)
-     *   - tasks ASSIGNED to subordinates (owner_id in subtree)
-     *
-     * Admin / Level 1: no extra WHERE (full board).
-     *
-     * @param \PicoDb\Table $query
-     * @param int|null      $projectId  optional; if null, tries not to over-filter cross-project
+     * Board/list visibility: creator OR current assignee. No subordinate expansion.
+     * Application administrators retain full visibility.
      */
     public function applyBoardVisibilityToQuery($query, $projectId = null)
     {
-        if ($this->userSession->isAdmin()) {
-            return;
-        }
+        if ($this->userSession->isAdmin()) return;
 
         $userId = (int) $this->userSession->getId();
+        $table = \Kanboard\Model\TaskModel::TABLE;
         if ($userId <= 0) {
-            $query->eq(\Kanboard\Model\TaskModel::TABLE.'.id', -1);
+            $query->eq($table.'.id', -1);
             return;
         }
 
-        // Level 1 with a known project → full board for that project context
-        if ($projectId !== null && $this->seesFullBoard($projectId)) {
-            return;
-        }
-
-        // Restricted: creator OR assignee in (self + subordinates)
-        // Subordinates only resolvable when projectId known
-        $assigneeIds = array($userId);
-
-        if ($projectId !== null) {
-            $visible = $this->getAnalyticsVisibleUserIds($projectId);
-            if ($visible === null) {
-                return; // full
-            }
-            $assigneeIds = $visible;
-            if (empty($assigneeIds)) {
-                $assigneeIds = array($userId);
-            }
-        }
-
-        $t = \Kanboard\Model\TaskModel::TABLE;
         $query->beginOr();
-        $query->eq($t.'.creator_id', $userId);
-        $query->in($t.'.owner_id', $assigneeIds);
+        $query->eq($table.'.creator_id', $userId);
+        $query->eq($table.'.owner_id', $userId);
         $query->closeOr();
     }
 
+    /**
+     * Check one action permission. Application administrators have full access.
+     * Explicit user deny takes precedence over role-level allow.
+     */
+    public function hasPermission($projectId, $code)
+    {
+        if ($this->userSession->isAdmin()) return true;
+
+        $projectId = (int) $projectId;
+        $userId = (int) $this->userSession->getId();
+        if ($projectId <= 0 || $userId <= 0 || $code === '') return false;
+
+        $permissionModel = new \Kanboard\Plugin\HierarchicalRoles\Model\PermissionModel($this->container);
+        $permission = $permissionModel->findByCode($code);
+        if (!$permission) return false;
+
+        $effect = $permissionModel->getUserEffect($projectId, $userId, (int) $permission['id']);
+        if ($effect === 'deny') return false;
+        if ($effect === 'allow') return true;
+
+        $roleUserModel = new HierarchicalRoleUserModel($this->container);
+        $roleId = $roleUserModel->getRoleIdForUser($projectId, $userId);
+        return $roleId ? $permissionModel->hasRolePermission($projectId, $roleId, (int) $permission['id']) : false;
+    }
+
+    public function getCurrentRoleId($projectId)
+    {
+        $roleUserModel = new HierarchicalRoleUserModel($this->container);
+        return (int) $roleUserModel->getRoleIdForUser((int) $projectId, (int) $this->userSession->getId());
+    }
 }

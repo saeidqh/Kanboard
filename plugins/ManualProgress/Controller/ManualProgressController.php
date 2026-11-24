@@ -15,7 +15,7 @@ class ManualProgressController extends BaseController
 
         if ($pct < 0 || $pct > 100) {
             if ($this->request->isAjax()) {
-                $this->response->json(array('ok' => false, 'message' => t('Progress must be between 0 and 100')), 400);
+                $this->response->json(array('ok' => false, 'message' => 'Progress must be between 0 and 100'), 400);
                 return;
             }
             $this->flash->failure(t('Progress must be between 0 and 100'));
@@ -30,7 +30,6 @@ class ManualProgressController extends BaseController
         $this->writeMeta($task['id'], Plugin::META_PROGRESS, (string) $pct);
         $this->writeMeta($task['id'], Plugin::META_PROMPT, '0');
 
-        // Log to TaskTimeline if that plugin is installed
         try {
             if (isset($this->timelineModel)) {
                 $this->timelineModel->log(
@@ -59,6 +58,23 @@ class ManualProgressController extends BaseController
             'task_id' => $task['id'],
             'project_id' => $task['project_id'],
         )));
+    }
+
+    /**
+     * AJAX: does this task need a progress prompt after leaving Done?
+     */
+    public function check()
+    {
+        $task = $this->getTask();
+        $needs = $this->taskMetadataModel->get($task['id'], Plugin::META_PROMPT, '0');
+        $raw = $this->taskMetadataModel->get($task['id'], Plugin::META_PROGRESS, null);
+        $this->response->json(array(
+            'ok' => true,
+            'task_id' => (int) $task['id'],
+            'project_id' => (int) $task['project_id'],
+            'needs_prompt' => ((string) $needs === '1'),
+            'progress' => ($raw === null || $raw === '') ? null : (int) $raw,
+        ));
     }
 
     public function prompt()

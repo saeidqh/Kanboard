@@ -1494,3 +1494,7 @@ body.night-mode .form-login .reset-password a { color:#aab7d0; }
 .wrike-date-field input {
     max-width: 100%;
 }
+/* فقط یک کتگوری روی کارت بماند */
+.task-board-expanded .task-board-icons .task-board-category {
+    display: none !important;
+}

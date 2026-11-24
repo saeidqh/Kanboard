@@ -9,6 +9,7 @@ class Plugin extends Base
 {
     const META_PROGRESS = 'manual_progress';
     const META_PROMPT   = 'needs_progress_prompt';
+    const META_COLOR_BEFORE = 'color_before_done';
 
     public function initialize()
     {
@@ -32,6 +33,7 @@ class Plugin extends Base
         // Routes
         $this->route->addRoute('/manual-progress/save/:task_id', 'ManualProgressController', 'save', 'ManualProgress');
         $this->route->addRoute('/manual-progress/prompt/:task_id', 'ManualProgressController', 'prompt', 'ManualProgress');
+        $this->route->addRoute('/manual-progress/check/:task_id', 'ManualProgressController', 'check', 'ManualProgress');
 
         // Events
         $events = array('task.move.column', 'task.close', 'task.open');
@@ -81,38 +83,92 @@ class Plugin extends Base
         }
 
         if ($eventName === 'task.close') {
+            $this->rememberColorBeforeDone($task);
             $this->setProgress($taskId, 100);
             $this->clearPrompt($taskId);
             return;
         }
 
         if ($eventName === 'task.open') {
-            // Reopened: ask for a new baseline percentage
             $this->requestProgressPrompt($taskId);
+            $this->restoreColorAfterLeaveDone($taskId);
             return;
         }
 
         if ($eventName === 'task.move.column') {
             $column = $this->columnModel->getById($task['column_id']);
+            $srcColumnId = 0;
+            $values = array();
+            if (method_exists($event, 'getValues')) {
+                $values = (array) $event->getValues();
+                if (!empty($values['src_column_id'])) {
+                    $srcColumnId = (int) $values['src_column_id'];
+                }
+            }
+            $srcCol = $srcColumnId ? $this->columnModel->getById($srcColumnId) : null;
+
+            // Entering Done → 100% and remember color BEFORE auto-action paints green
             if ($this->isDoneColumn($column, $task)) {
+                // Prefer color from event payload if still pre-green
+                if (!empty($values['color_id'])) {
+                    $this->writeMeta($taskId, self::META_COLOR_BEFORE, (string) $values['color_id']);
+                } else {
+                    $this->rememberColorBeforeDone($task);
+                }
                 $this->setProgress($taskId, 100);
                 $this->clearPrompt($taskId);
                 return;
             }
 
-            // Left a done-like state toward another column → ask manager/user for %
-            $srcColumnId = 0;
-            if (method_exists($event, 'getValues')) {
-                $values = $event->getValues();
-                if (!empty($values['src_column_id'])) {
-                    $srcColumnId = (int) $values['src_column_id'];
-                }
-            }
-            // Fallback: if progress was 100 and now not on done column → prompt
+            // Leaving Done → restore previous color + ask for %
             $current = $this->taskMetadataModel->get($taskId, self::META_PROGRESS, null);
-            $srcCol = $srcColumnId ? $this->columnModel->getById($srcColumnId) : null;
             if ($this->isDoneColumn($srcCol, null) || (string) $current === '100') {
+                $this->restoreColorAfterLeaveDone($taskId);
                 $this->requestProgressPrompt($taskId);
+            }
+        }
+    }
+
+    /**
+     * Save current card color so we can restore it when leaving Done.
+     */
+    protected function rememberColorBeforeDone(array $task)
+    {
+        $taskId = (int) $task['id'];
+        $color = isset($task['color_id']) ? (string) $task['color_id'] : '';
+        // Do not overwrite a good previous color with green if already green
+        if ($color === '' || $color === 'green') {
+            $existing = $this->taskMetadataModel->get($taskId, self::META_COLOR_BEFORE, null);
+            if ($existing !== null && $existing !== '' && $existing !== 'green') {
+                return;
+            }
+            if ($color === 'green') {
+                return;
+            }
+        }
+        $this->writeMeta($taskId, self::META_COLOR_BEFORE, $color);
+    }
+
+    /**
+     * Restore color_id stored before Done (fixes stuck green after leaving Done).
+     */
+    protected function restoreColorAfterLeaveDone($taskId)
+    {
+        $taskId = (int) $taskId;
+        $prev = $this->taskMetadataModel->get($taskId, self::META_COLOR_BEFORE, null);
+        if ($prev === null || $prev === '' || $prev === 'green') {
+            // Fallback: yellow is common default — better than stuck green
+            $prev = 'yellow';
+        }
+        try {
+            $this->taskModificationModel->update(array(
+                'id' => $taskId,
+                'color_id' => $prev,
+            ));
+        } catch (Exception $e) {
+            try {
+                $this->db->table('tasks')->eq('id', $taskId)->update(array('color_id' => $prev));
+            } catch (Exception $e2) {
             }
         }
     }

@@ -1,0 +1,374 @@
+﻿id,module,code,title,controller,action,operation_type,access_scope
+10001,administration,administration.configcontroller.api,Config / Api,ConfigController,api,view,application
+10002,administration,administration.configcontroller.application,Config / Application,ConfigController,application,view,application
+10003,administration,administration.configcontroller.board,Config / Board,ConfigController,board,view,application
+10004,administration,administration.configcontroller.downloaddb,Config / Download db,ConfigController,downloadDb,other,application
+10005,administration,administration.configcontroller.email,Config / Email,ConfigController,email,view,application
+10006,administration,administration.configcontroller.index,Config / Index,ConfigController,index,view,application
+10007,administration,administration.configcontroller.integrations,Config / Integrations,ConfigController,integrations,view,application
+10008,administration,administration.configcontroller.optimizedb,Config / Optimize db,ConfigController,optimizeDb,other,application
+10009,administration,administration.configcontroller.project,Config / Project,ConfigController,project,view,application
+10010,administration,administration.configcontroller.save,Config / Save,ConfigController,save,other,application
+10011,administration,administration.configcontroller.saveuploadeddb,Config / Save uploaded db,ConfigController,saveUploadedDb,other,application
+10012,administration,administration.configcontroller.token,Config / Token,ConfigController,token,view,application
+10013,administration,administration.configcontroller.uploaddb,Config / Upload db,ConfigController,uploadDb,other,application
+10014,administration,administration.configcontroller.webhook,Config / Webhook,ConfigController,webhook,view,application
+10015,administration,administration.currencycontroller.change,Currency / Change,CurrencyController,change,edit,application
+10016,administration,administration.currencycontroller.create,Currency / Create,CurrencyController,create,create,application
+10017,administration,administration.currencycontroller.save,Currency / Save,CurrencyController,save,other,application
+10018,administration,administration.currencycontroller.show,Currency / Show,CurrencyController,show,view,application
+10019,administration,administration.currencycontroller.update,Currency / Update,CurrencyController,update,edit,application
+10020,administration,administration.plugincontroller.confirm,Plugin / Confirm,PluginController,confirm,view,application
+10021,administration,administration.plugincontroller.directory,Plugin / Directory,PluginController,directory,view,application
+10022,administration,administration.plugincontroller.install,Plugin / Install,PluginController,install,other,application
+10023,administration,administration.plugincontroller.show,Plugin / Show,PluginController,show,view,application
+10024,administration,administration.plugincontroller.uninstall,Plugin / Uninstall,PluginController,uninstall,delete,application
+10025,administration,administration.plugincontroller.update,Plugin / Update,PluginController,update,edit,application
+10026,analytics,analytics.analyticcontroller.averagetimebycolumn,Analytic / Average time by column,AnalyticController,averageTimeByColumn,view,project
+10027,analytics,analytics.analyticcontroller.burndown,Analytic / Burndown,AnalyticController,burndown,view,project
+10028,analytics,analytics.analyticcontroller.cfd,Analytic / Cfd,AnalyticController,cfd,view,project
+10029,analytics,analytics.analyticcontroller.estimatedvsactualbycolumn,Analytic / Estimated vs actual by column,AnalyticController,estimatedVsActualByColumn,view,project
+10030,analytics,analytics.analyticcontroller.leadandcycletime,Analytic / Lead and cycle time,AnalyticController,leadAndCycleTime,view,project
+10031,analytics,analytics.analyticcontroller.taskdistribution,Analytic / Task distribution,AnalyticController,taskDistribution,view,project
+10032,analytics,analytics.analyticcontroller.timecomparison,Analytic / Time comparison,AnalyticController,timeComparison,view,project
+10033,analytics,analytics.analyticcontroller.userdistribution,Analytic / User distribution,AnalyticController,userDistribution,view,project
+10034,board_management,board.boardajaxcontroller.check,BoardAjax / Check,BoardAjaxController,check,view,project
+10035,board_management,board.boardajaxcontroller.collapse,BoardAjax / Collapse,BoardAjaxController,collapse,other,project
+10036,board_management,board.boardajaxcontroller.expand,BoardAjax / Expand,BoardAjaxController,expand,other,project
+10037,board_management,board.boardajaxcontroller.reload,BoardAjax / Reload,BoardAjaxController,reload,other,project
+10038,board_management,board.boardajaxcontroller.save,BoardAjax / Save,BoardAjaxController,save,other,project
+10039,board_management,board.boardpopovercontroller.closecolumntasks,BoardPopover / Close column tasks,BoardPopoverController,closeColumnTasks,other,project
+10040,board_management,board.boardpopovercontroller.confirmclosecolumntasks,BoardPopover / Confirm close column tasks,BoardPopoverController,confirmCloseColumnTasks,other,project
+10041,board_management,board.boardtooltipcontroller.attachments,BoardTooltip / Attachments,BoardTooltipController,attachments,other,project
+10042,board_management,board.boardtooltipcontroller.description,BoardTooltip / Description,BoardTooltipController,description,other,project
+10043,board_management,board.boardtooltipcontroller.externallinks,BoardTooltip / Externallinks,BoardTooltipController,externallinks,other,project
+10044,board_management,board.boardtooltipcontroller.recurrence,BoardTooltip / Recurrence,BoardTooltipController,recurrence,other,project
+10045,board_management,board.boardtooltipcontroller.subtasks,BoardTooltip / Subtasks,BoardTooltipController,subtasks,view,project
+10046,board_management,board.boardtooltipcontroller.swimlane,BoardTooltip / Swimlane,BoardTooltipController,swimlane,other,project
+10047,board_management,board.boardtooltipcontroller.tasklinks,BoardTooltip / Tasklinks,BoardTooltipController,tasklinks,other,project
+10048,board_management,board.boardviewcontroller.readonly,BoardView / Readonly,BoardViewController,readonly,view,project
+10049,board_management,board.boardviewcontroller.show,BoardView / Show,BoardViewController,show,view,project
+10050,board_management,board.columncontroller.confirm,Column / Confirm,ColumnController,confirm,view,project
+10051,board_management,board.columncontroller.create,Column / Create,ColumnController,create,create,project
+10052,board_management,board.columncontroller.edit,Column / Edit,ColumnController,edit,other,project
+10053,board_management,board.columncontroller.index,Column / Index,ColumnController,index,view,project
+10054,board_management,board.columncontroller.move,Column / Move,ColumnController,move,edit,project
+10055,board_management,board.columncontroller.remove,Column / Remove,ColumnController,remove,delete,project
+10056,board_management,board.columncontroller.save,Column / Save,ColumnController,save,other,project
+10057,board_management,board.columncontroller.update,Column / Update,ColumnController,update,edit,project
+10058,board_management,board.columnmoverestrictioncontroller.confirm,ColumnMoveRestriction / Confirm,ColumnMoveRestrictionController,confirm,view,project
+10059,board_management,board.columnmoverestrictioncontroller.create,ColumnMoveRestriction / Create,ColumnMoveRestrictionController,create,create,project
+10060,board_management,board.columnmoverestrictioncontroller.remove,ColumnMoveRestriction / Remove,ColumnMoveRestrictionController,remove,delete,project
+10061,board_management,board.columnmoverestrictioncontroller.save,ColumnMoveRestriction / Save,ColumnMoveRestrictionController,save,other,project
+10062,board_management,board.columnrestrictioncontroller.confirm,ColumnRestriction / Confirm,ColumnRestrictionController,confirm,view,project
+10063,board_management,board.columnrestrictioncontroller.create,ColumnRestriction / Create,ColumnRestrictionController,create,create,project
+10064,board_management,board.columnrestrictioncontroller.remove,ColumnRestriction / Remove,ColumnRestrictionController,remove,delete,project
+10065,board_management,board.columnrestrictioncontroller.save,ColumnRestriction / Save,ColumnRestrictionController,save,other,project
+10066,board_management,board.dashboardcontroller.projects,Dashboard / Projects,DashboardController,projects,other,project
+10067,board_management,board.dashboardcontroller.show,Dashboard / Show,DashboardController,show,view,project
+10068,board_management,board.dashboardcontroller.subtasks,Dashboard / Subtasks,DashboardController,subtasks,view,project
+10069,board_management,board.dashboardcontroller.tasks,Dashboard / Tasks,DashboardController,tasks,view,project
+10070,board_management,board.swimlanecontroller.confirm,Swimlane / Confirm,SwimlaneController,confirm,view,project
+10071,board_management,board.swimlanecontroller.create,Swimlane / Create,SwimlaneController,create,create,project
+10072,board_management,board.swimlanecontroller.disable,Swimlane / Disable,SwimlaneController,disable,edit,project
+10073,board_management,board.swimlanecontroller.edit,Swimlane / Edit,SwimlaneController,edit,other,project
+10074,board_management,board.swimlanecontroller.enable,Swimlane / Enable,SwimlaneController,enable,edit,project
+10075,board_management,board.swimlanecontroller.index,Swimlane / Index,SwimlaneController,index,view,project
+10076,board_management,board.swimlanecontroller.move,Swimlane / Move,SwimlaneController,move,edit,project
+10077,board_management,board.swimlanecontroller.remove,Swimlane / Remove,SwimlaneController,remove,delete,project
+10078,board_management,board.swimlanecontroller.save,Swimlane / Save,SwimlaneController,save,other,project
+10079,board_management,board.swimlanecontroller.update,Swimlane / Update,SwimlaneController,update,edit,project
+10080,board_management,board.taskbulkmovecolumncontroller.save,TaskBulkMoveColumn / Save,TaskBulkMoveColumnController,save,other,project
+10081,board_management,board.taskbulkmovecolumncontroller.show,TaskBulkMoveColumn / Show,TaskBulkMoveColumnController,show,view,project
+10082,comments,comments.commentcontroller.confirm,Comment / Confirm,CommentController,confirm,view,project
+10083,comments,comments.commentcontroller.create,Comment / Create,CommentController,create,create,project
+10084,comments,comments.commentcontroller.edit,Comment / Edit,CommentController,edit,other,project
+10085,comments,comments.commentcontroller.remove,Comment / Remove,CommentController,remove,delete,project
+10086,comments,comments.commentcontroller.save,Comment / Save,CommentController,save,other,project
+10087,comments,comments.commentcontroller.togglesorting,Comment / Toggle sorting,CommentController,toggleSorting,edit,project
+10088,comments,comments.commentcontroller.update,Comment / Update,CommentController,update,edit,project
+10089,comments,comments.commentlistcontroller.save,CommentList / Save,CommentListController,save,other,project
+10090,comments,comments.commentlistcontroller.show,CommentList / Show,CommentListController,show,view,project
+10091,comments,comments.commentlistcontroller.togglesorting,CommentList / Toggle sorting,CommentListController,toggleSorting,edit,project
+10092,comments,comments.commentmailcontroller.create,CommentMail / Create,CommentMailController,create,create,project
+10093,comments,comments.commentmailcontroller.save,CommentMail / Save,CommentMailController,save,other,project
+10094,documents,documents.avatarfilecontroller.image,AvatarFile / Image,AvatarFileController,image,view,project
+10095,documents,documents.avatarfilecontroller.remove,AvatarFile / Remove,AvatarFileController,remove,delete,project
+10096,documents,documents.avatarfilecontroller.show,AvatarFile / Show,AvatarFileController,show,view,project
+10097,documents,documents.avatarfilecontroller.upload,AvatarFile / Upload,AvatarFileController,upload,create,project
+10098,documents,documents.fileviewercontroller.browser,FileViewer / Browser,FileViewerController,browser,view,project
+10099,documents,documents.fileviewercontroller.download,FileViewer / Download,FileViewerController,download,view,project
+10100,documents,documents.fileviewercontroller.image,FileViewer / Image,FileViewerController,image,view,project
+10101,documents,documents.fileviewercontroller.show,FileViewer / Show,FileViewerController,show,view,project
+10102,documents,documents.fileviewercontroller.thumbnail,FileViewer / Thumbnail,FileViewerController,thumbnail,view,project
+10103,documents,documents.projectfilecontroller.confirm,ProjectFile / Confirm,ProjectFileController,confirm,view,project
+10104,documents,documents.projectfilecontroller.create,ProjectFile / Create,ProjectFileController,create,create,project
+10105,documents,documents.projectfilecontroller.remove,ProjectFile / Remove,ProjectFileController,remove,delete,project
+10106,documents,documents.projectfilecontroller.save,ProjectFile / Save,ProjectFileController,save,other,project
+10107,documents,documents.taskfilecontroller.confirm,TaskFile / Confirm,TaskFileController,confirm,view,project
+10108,documents,documents.taskfilecontroller.create,TaskFile / Create,TaskFileController,create,create,project
+10109,documents,documents.taskfilecontroller.remove,TaskFile / Remove,TaskFileController,remove,delete,project
+10110,documents,documents.taskfilecontroller.save,TaskFile / Save,TaskFileController,save,other,project
+10111,documents,documents.taskfilecontroller.screenshot,TaskFile / Screenshot,TaskFileController,screenshot,other,project
+10112,projects,projects.projectactionduplicationcontroller.save,ProjectActionDuplication / Save,ProjectActionDuplicationController,save,other,project
+10113,projects,projects.projectactionduplicationcontroller.show,ProjectActionDuplication / Show,ProjectActionDuplicationController,show,view,project
+10114,projects,projects.projectcreationcontroller.create,ProjectCreation / Create,ProjectCreationController,create,create,project
+10115,projects,projects.projectcreationcontroller.createprivate,ProjectCreation / Create private,ProjectCreationController,createPrivate,other,project
+10116,projects,projects.projectcreationcontroller.save,ProjectCreation / Save,ProjectCreationController,save,create,project
+10117,projects,projects.projecteditcontroller.show,ProjectEdit / Show,ProjectEditController,show,view,project
+10118,projects,projects.projecteditcontroller.update,ProjectEdit / Update,ProjectEditController,update,edit,project
+10119,projects,projects.projectlistcontroller.show,ProjectList / Show,ProjectListController,show,view,project
+10120,projects,projects.projectoverviewcontroller.show,ProjectOverview / Show,ProjectOverviewController,show,view,project
+10121,projects,projects.projectpermissioncontroller.addgroup,ProjectPermission / Add group,ProjectPermissionController,addGroup,create,project
+10122,projects,projects.projectpermissioncontroller.adduser,ProjectPermission / Add user,ProjectPermissionController,addUser,create,project
+10123,projects,projects.projectpermissioncontroller.changegrouprole,ProjectPermission / Change group role,ProjectPermissionController,changeGroupRole,edit,project
+10124,projects,projects.projectpermissioncontroller.changeuserrole,ProjectPermission / Change user role,ProjectPermissionController,changeUserRole,edit,project
+10125,projects,projects.projectpermissioncontroller.index,ProjectPermission / Index,ProjectPermissionController,index,view,project
+10126,projects,projects.projectpermissioncontroller.removegroup,ProjectPermission / Remove group,ProjectPermissionController,removeGroup,delete,project
+10127,projects,projects.projectpermissioncontroller.removeuser,ProjectPermission / Remove user,ProjectPermissionController,removeUser,delete,project
+10128,projects,projects.projectpredefinedcontentcontroller.show,ProjectPredefinedContent / Show,ProjectPredefinedContentController,show,view,project
+10129,projects,projects.projectpredefinedcontentcontroller.update,ProjectPredefinedContent / Update,ProjectPredefinedContentController,update,edit,project
+10130,projects,projects.projectrolecontroller.confirm,ProjectRole / Confirm,ProjectRoleController,confirm,view,project
+10131,projects,projects.projectrolecontroller.create,ProjectRole / Create,ProjectRoleController,create,create,project
+10132,projects,projects.projectrolecontroller.edit,ProjectRole / Edit,ProjectRoleController,edit,other,project
+10133,projects,projects.projectrolecontroller.remove,ProjectRole / Remove,ProjectRoleController,remove,delete,project
+10134,projects,projects.projectrolecontroller.save,ProjectRole / Save,ProjectRoleController,save,other,project
+10135,projects,projects.projectrolecontroller.show,ProjectRole / Show,ProjectRoleController,show,view,project
+10136,projects,projects.projectrolecontroller.update,ProjectRole / Update,ProjectRoleController,update,edit,project
+10137,projects,projects.projectrolerestrictioncontroller.confirm,ProjectRoleRestriction / Confirm,ProjectRoleRestrictionController,confirm,view,project
+10138,projects,projects.projectrolerestrictioncontroller.create,ProjectRoleRestriction / Create,ProjectRoleRestrictionController,create,create,project
+10139,projects,projects.projectrolerestrictioncontroller.remove,ProjectRoleRestriction / Remove,ProjectRoleRestrictionController,remove,delete,project
+10140,projects,projects.projectrolerestrictioncontroller.save,ProjectRoleRestriction / Save,ProjectRoleRestrictionController,save,other,project
+10141,projects,projects.projectstatuscontroller.confirmdisable,ProjectStatus / Confirm disable,ProjectStatusController,confirmDisable,other,project
+10142,projects,projects.projectstatuscontroller.confirmenable,ProjectStatus / Confirm enable,ProjectStatusController,confirmEnable,other,project
+10143,projects,projects.projectstatuscontroller.confirmremove,ProjectStatus / Confirm remove,ProjectStatusController,confirmRemove,delete,project
+10144,projects,projects.projectstatuscontroller.disable,ProjectStatus / Disable,ProjectStatusController,disable,edit,project
+10145,projects,projects.projectstatuscontroller.enable,ProjectStatus / Enable,ProjectStatusController,enable,edit,project
+10146,projects,projects.projectstatuscontroller.remove,ProjectStatus / Remove,ProjectStatusController,remove,delete,project
+10147,projects,projects.projecttagcontroller.confirm,ProjectTag / Confirm,ProjectTagController,confirm,view,project
+10148,projects,projects.projecttagcontroller.confirmmakeglobaltag,ProjectTag / Confirm make global tag,ProjectTagController,confirmMakeGlobalTag,other,project
+10149,projects,projects.projecttagcontroller.create,ProjectTag / Create,ProjectTagController,create,create,project
+10150,projects,projects.projecttagcontroller.edit,ProjectTag / Edit,ProjectTagController,edit,other,project
+10151,projects,projects.projecttagcontroller.index,ProjectTag / Index,ProjectTagController,index,view,project
+10152,projects,projects.projecttagcontroller.makeglobaltag,ProjectTag / Make global tag,ProjectTagController,makeGlobalTag,edit,project
+10153,projects,projects.projecttagcontroller.remove,ProjectTag / Remove,ProjectTagController,remove,delete,project
+10154,projects,projects.projecttagcontroller.save,ProjectTag / Save,ProjectTagController,save,other,project
+10155,projects,projects.projecttagcontroller.update,ProjectTag / Update,ProjectTagController,update,edit,project
+10156,projects,projects.projecttagcontroller.updatesettings,ProjectTag / Update settings,ProjectTagController,updateSettings,other,project
+10157,projects,projects.projectviewcontroller.doduplication,ProjectView / Do duplication,ProjectViewController,doDuplication,other,project
+10158,projects,projects.projectviewcontroller.dotasksimport,ProjectView / Do tasks import,ProjectViewController,doTasksImport,other,project
+10159,projects,projects.projectviewcontroller.duplicate,ProjectView / Duplicate,ProjectViewController,duplicate,other,project
+10160,projects,projects.projectviewcontroller.importtasks,ProjectView / Import tasks,ProjectViewController,importTasks,other,project
+10161,projects,projects.projectviewcontroller.integrations,ProjectView / Integrations,ProjectViewController,integrations,view,project
+10162,projects,projects.projectviewcontroller.notifications,ProjectView / Notifications,ProjectViewController,notifications,view,project
+10163,projects,projects.projectviewcontroller.share,ProjectView / Share,ProjectViewController,share,other,project
+10164,projects,projects.projectviewcontroller.show,ProjectView / Show,ProjectViewController,show,view,project
+10165,projects,projects.projectviewcontroller.updateintegrations,ProjectView / Update integrations,ProjectViewController,updateIntegrations,edit,project
+10166,projects,projects.projectviewcontroller.updatenotifications,ProjectView / Update notifications,ProjectViewController,updateNotifications,edit,project
+10167,projects,projects.projectviewcontroller.updatesharing,ProjectView / Update sharing,ProjectViewController,updateSharing,edit,project
+10168,reports,reports.exportcontroller.subtasks,Export / Subtasks,ExportController,subtasks,view,project
+10169,reports,reports.exportcontroller.summary,Export / Summary,ExportController,summary,view,project
+10170,reports,reports.exportcontroller.tasks,Export / Tasks,ExportController,tasks,view,project
+10171,reports,reports.exportcontroller.transitions,Export / Transitions,ExportController,transitions,view,project
+10172,reports,reports.feedcontroller.project,Feed / Project,FeedController,project,view,project
+10173,reports,reports.feedcontroller.user,Feed / User,FeedController,user,view,project
+10174,reports,reports.icalendarcontroller.project,ICalendar / Project,ICalendarController,project,view,project
+10175,reports,reports.icalendarcontroller.user,ICalendar / User,ICalendarController,user,view,project
+10176,reports,reports.searchcontroller.activity,Search / Activity,SearchController,activity,view,project
+10177,reports,reports.searchcontroller.index,Search / Index,SearchController,index,view,project
+10178,reports,reports.taskimportcontroller.save,TaskImport / Save,TaskImportController,save,create,project
+10179,reports,reports.taskimportcontroller.show,TaskImport / Show,TaskImportController,show,view,project
+10180,reports,reports.taskimportcontroller.template,TaskImport / Template,TaskImportController,template,view,project
+10181,subtasks,subtasks.subtaskcontroller.confirm,Subtask / Confirm,SubtaskController,confirm,view,project
+10182,subtasks,subtasks.subtaskcontroller.create,Subtask / Create,SubtaskController,create,create,project
+10183,subtasks,subtasks.subtaskcontroller.edit,Subtask / Edit,SubtaskController,edit,other,project
+10184,subtasks,subtasks.subtaskcontroller.moveposition,Subtask / Move position,SubtaskController,movePosition,edit,project
+10185,subtasks,subtasks.subtaskcontroller.remove,Subtask / Remove,SubtaskController,remove,delete,project
+10186,subtasks,subtasks.subtaskcontroller.save,Subtask / Save,SubtaskController,save,other,project
+10187,subtasks,subtasks.subtaskcontroller.update,Subtask / Update,SubtaskController,update,edit,project
+10188,subtasks,subtasks.subtaskconvertercontroller.save,SubtaskConverter / Save,SubtaskConverterController,save,other,project
+10189,subtasks,subtasks.subtaskconvertercontroller.show,SubtaskConverter / Show,SubtaskConverterController,show,view,project
+10190,subtasks,subtasks.subtaskrestrictioncontroller.save,SubtaskRestriction / Save,SubtaskRestrictionController,save,other,project
+10191,subtasks,subtasks.subtaskrestrictioncontroller.show,SubtaskRestriction / Show,SubtaskRestrictionController,show,view,project
+10192,subtasks,subtasks.subtaskstatuscontroller.change,SubtaskStatus / Change,SubtaskStatusController,change,edit,project
+10193,subtasks,subtasks.subtaskstatuscontroller.timer,SubtaskStatus / Timer,SubtaskStatusController,timer,other,project
+10194,system,system.activitycontroller.project,Activity / Project,ActivityController,project,view,project
+10195,system,system.activitycontroller.task,Activity / Task,ActivityController,task,view,project
+10196,system,system.activitycontroller.user,Activity / User,ActivityController,user,view,project
+10197,system,system.appcontroller.accessforbidden,App / Access forbidden,AppController,accessForbidden,other,project
+10198,system,system.appcontroller.notfound,App / Not found,AppController,notFound,other,project
+10199,system,system.captchacontroller.image,Captcha / Image,CaptchaController,image,view,application
+10200,system,system.cronjobcontroller.run,Cronjob / Run,CronjobController,run,other,application
+10201,system,system.customfiltercontroller.confirm,CustomFilter / Confirm,CustomFilterController,confirm,view,project
+10202,system,system.customfiltercontroller.create,CustomFilter / Create,CustomFilterController,create,create,project
+10203,system,system.customfiltercontroller.edit,CustomFilter / Edit,CustomFilterController,edit,other,project
+10204,system,system.customfiltercontroller.index,CustomFilter / Index,CustomFilterController,index,view,project
+10205,system,system.customfiltercontroller.remove,CustomFilter / Remove,CustomFilterController,remove,delete,project
+10206,system,system.customfiltercontroller.save,CustomFilter / Save,CustomFilterController,save,other,project
+10207,system,system.customfiltercontroller.update,CustomFilter / Update,CustomFilterController,update,edit,project
+10208,system,system.documentationcontroller.shortcuts,Documentation / Shortcuts,DocumentationController,shortcuts,view,application
+10209,system,system.webnotificationcontroller.flush,WebNotification / Flush,WebNotificationController,flush,edit,project
+10210,system,system.webnotificationcontroller.redirect,WebNotification / Redirect,WebNotificationController,redirect,view,project
+10211,system,system.webnotificationcontroller.remove,WebNotification / Remove,WebNotificationController,remove,delete,project
+10212,system,system.webnotificationcontroller.show,WebNotification / Show,WebNotificationController,show,view,project
+10213,tasks,tasks.actioncontroller.confirm,Action / Confirm,ActionController,confirm,view,project
+10214,tasks,tasks.actioncontroller.index,Action / Index,ActionController,index,view,project
+10215,tasks,tasks.actioncontroller.remove,Action / Remove,ActionController,remove,delete,project
+10216,tasks,tasks.actioncreationcontroller.create,ActionCreation / Create,ActionCreationController,create,create,project
+10217,tasks,tasks.actioncreationcontroller.event,ActionCreation / Event,ActionCreationController,event,view,project
+10218,tasks,tasks.actioncreationcontroller.params,ActionCreation / Params,ActionCreationController,params,view,project
+10219,tasks,tasks.actioncreationcontroller.save,ActionCreation / Save,ActionCreationController,save,create,project
+10220,tasks,tasks.externaltaskcreationcontroller.step1,ExternalTaskCreation / Step1,ExternalTaskCreationController,step1,other,project
+10221,tasks,tasks.externaltaskcreationcontroller.step2,ExternalTaskCreation / Step2,ExternalTaskCreationController,step2,other,project
+10222,tasks,tasks.externaltaskcreationcontroller.step3,ExternalTaskCreation / Step3,ExternalTaskCreationController,step3,other,project
+10223,tasks,tasks.externaltaskviewcontroller.show,ExternalTaskView / Show,ExternalTaskViewController,show,view,project
+10224,tasks,tasks.linkcontroller.confirm,Link / Confirm,LinkController,confirm,view,project
+10225,tasks,tasks.linkcontroller.create,Link / Create,LinkController,create,create,project
+10226,tasks,tasks.linkcontroller.edit,Link / Edit,LinkController,edit,other,project
+10227,tasks,tasks.linkcontroller.remove,Link / Remove,LinkController,remove,delete,project
+10228,tasks,tasks.linkcontroller.save,Link / Save,LinkController,save,other,project
+10229,tasks,tasks.linkcontroller.show,Link / Show,LinkController,show,view,project
+10230,tasks,tasks.linkcontroller.update,Link / Update,LinkController,update,edit,project
+10231,tasks,tasks.predefinedtaskdescriptioncontroller.confirm,PredefinedTaskDescription / Confirm,PredefinedTaskDescriptionController,confirm,view,project
+10232,tasks,tasks.predefinedtaskdescriptioncontroller.create,PredefinedTaskDescription / Create,PredefinedTaskDescriptionController,create,create,project
+10233,tasks,tasks.predefinedtaskdescriptioncontroller.edit,PredefinedTaskDescription / Edit,PredefinedTaskDescriptionController,edit,other,project
+10234,tasks,tasks.predefinedtaskdescriptioncontroller.remove,PredefinedTaskDescription / Remove,PredefinedTaskDescriptionController,remove,delete,project
+10235,tasks,tasks.predefinedtaskdescriptioncontroller.save,PredefinedTaskDescription / Save,PredefinedTaskDescriptionController,save,other,project
+10236,tasks,tasks.predefinedtaskdescriptioncontroller.update,PredefinedTaskDescription / Update,PredefinedTaskDescriptionController,update,edit,project
+10237,tasks,tasks.taskajaxcontroller.autocomplete,TaskAjax / Autocomplete,TaskAjaxController,autocomplete,view,project
+10238,tasks,tasks.taskajaxcontroller.preview,TaskAjax / Preview,TaskAjaxController,preview,view,project
+10239,tasks,tasks.taskajaxcontroller.suggest,TaskAjax / Suggest,TaskAjaxController,suggest,view,project
+10240,tasks,tasks.taskbulkchangepropertycontroller.save,TaskBulkChangeProperty / Save,TaskBulkChangePropertyController,save,other,project
+10241,tasks,tasks.taskbulkchangepropertycontroller.show,TaskBulkChangeProperty / Show,TaskBulkChangePropertyController,show,view,project
+10242,tasks,tasks.taskbulkcontroller.save,TaskBulk / Save,TaskBulkController,save,other,project
+10243,tasks,tasks.taskbulkcontroller.show,TaskBulk / Show,TaskBulkController,show,view,project
+10244,tasks,tasks.taskcreationcontroller.duplicateprojects,TaskCreation / Duplicate projects,TaskCreationController,duplicateProjects,other,project
+10245,tasks,tasks.taskcreationcontroller.save,TaskCreation / Save,TaskCreationController,save,create,project
+10246,tasks,tasks.taskcreationcontroller.show,TaskCreation / Show,TaskCreationController,show,view,project
+10247,tasks,tasks.taskduplicationcontroller.copy,TaskDuplication / Copy,TaskDuplicationController,copy,other,project
+10248,tasks,tasks.taskduplicationcontroller.duplicate,TaskDuplication / Duplicate,TaskDuplicationController,duplicate,other,project
+10249,tasks,tasks.taskduplicationcontroller.move,TaskDuplication / Move,TaskDuplicationController,move,edit,project
+10250,tasks,tasks.taskexternallinkcontroller.confirm,TaskExternalLink / Confirm,TaskExternalLinkController,confirm,view,project
+10251,tasks,tasks.taskexternallinkcontroller.create,TaskExternalLink / Create,TaskExternalLinkController,create,create,project
+10252,tasks,tasks.taskexternallinkcontroller.edit,TaskExternalLink / Edit,TaskExternalLinkController,edit,other,project
+10253,tasks,tasks.taskexternallinkcontroller.find,TaskExternalLink / Find,TaskExternalLinkController,find,other,project
+10254,tasks,tasks.taskexternallinkcontroller.remove,TaskExternalLink / Remove,TaskExternalLinkController,remove,delete,project
+10255,tasks,tasks.taskexternallinkcontroller.save,TaskExternalLink / Save,TaskExternalLinkController,save,other,project
+10256,tasks,tasks.taskexternallinkcontroller.update,TaskExternalLink / Update,TaskExternalLinkController,update,edit,project
+10257,tasks,tasks.taskinternallinkcontroller.confirm,TaskInternalLink / Confirm,TaskInternalLinkController,confirm,view,project
+10258,tasks,tasks.taskinternallinkcontroller.create,TaskInternalLink / Create,TaskInternalLinkController,create,create,project
+10259,tasks,tasks.taskinternallinkcontroller.edit,TaskInternalLink / Edit,TaskInternalLinkController,edit,other,project
+10260,tasks,tasks.taskinternallinkcontroller.remove,TaskInternalLink / Remove,TaskInternalLinkController,remove,delete,project
+10261,tasks,tasks.taskinternallinkcontroller.save,TaskInternalLink / Save,TaskInternalLinkController,save,other,project
+10262,tasks,tasks.taskinternallinkcontroller.update,TaskInternalLink / Update,TaskInternalLinkController,update,edit,project
+10263,tasks,tasks.tasklistcontroller.show,TaskList / Show,TaskListController,show,view,project
+10264,tasks,tasks.taskmailcontroller.create,TaskMail / Create,TaskMailController,create,create,project
+10265,tasks,tasks.taskmailcontroller.send,TaskMail / Send,TaskMailController,send,edit,project
+10266,tasks,tasks.taskmodificationcontroller.assigntome,TaskModification / Assign to me,TaskModificationController,assignToMe,edit,project
+10267,tasks,tasks.taskmodificationcontroller.edit,TaskModification / Edit,TaskModificationController,edit,other,project
+10268,tasks,tasks.taskmodificationcontroller.start,TaskModification / Start,TaskModificationController,start,edit,project
+10269,tasks,tasks.taskmodificationcontroller.update,TaskModification / Update,TaskModificationController,update,edit,project
+10270,tasks,tasks.taskmovepositioncontroller.save,TaskMovePosition / Save,TaskMovePositionController,save,other,project
+10271,tasks,tasks.taskmovepositioncontroller.show,TaskMovePosition / Show,TaskMovePositionController,show,view,project
+10272,tasks,tasks.taskpopovercontroller.screenshot,TaskPopover / Screenshot,TaskPopoverController,screenshot,other,project
+10273,tasks,tasks.taskrecurrencecontroller.edit,TaskRecurrence / Edit,TaskRecurrenceController,edit,other,project
+10274,tasks,tasks.taskrecurrencecontroller.update,TaskRecurrence / Update,TaskRecurrenceController,update,edit,project
+10275,tasks,tasks.taskreordercontroller.reordercolumn,TaskReorder / Reorder column,TaskReorderController,reorderColumn,edit,project
+10276,tasks,tasks.taskstatuscontroller.close,TaskStatus / Close,TaskStatusController,close,edit,project
+10277,tasks,tasks.taskstatuscontroller.open,TaskStatus / Open,TaskStatusController,open,edit,project
+10278,tasks,tasks.tasksuppressioncontroller.confirm,TaskSuppression / Confirm,TaskSuppressionController,confirm,view,project
+10279,tasks,tasks.tasksuppressioncontroller.remove,TaskSuppression / Remove,TaskSuppressionController,remove,delete,project
+10280,tasks,tasks.taskviewcontroller.analytics,TaskView / Analytics,TaskViewController,analytics,view,project
+10281,tasks,tasks.taskviewcontroller.readonly,TaskView / Readonly,TaskViewController,readonly,view,project
+10282,tasks,tasks.taskviewcontroller.show,TaskView / Show,TaskViewController,show,view,project
+10283,tasks,tasks.taskviewcontroller.timetracking,TaskView / Timetracking,TaskViewController,timetracking,view,project
+10284,tasks,tasks.taskviewcontroller.transitions,TaskView / Transitions,TaskViewController,transitions,view,project
+10285,categories,taxonomy.categorycontroller.confirm,Category / Confirm,CategoryController,confirm,view,project
+10286,categories,taxonomy.categorycontroller.create,Category / Create,CategoryController,create,create,project
+10287,categories,taxonomy.categorycontroller.edit,Category / Edit,CategoryController,edit,other,project
+10288,categories,taxonomy.categorycontroller.index,Category / Index,CategoryController,index,view,project
+10289,categories,taxonomy.categorycontroller.remove,Category / Remove,CategoryController,remove,delete,project
+10290,categories,taxonomy.categorycontroller.save,Category / Save,CategoryController,save,other,project
+10291,categories,taxonomy.categorycontroller.update,Category / Update,CategoryController,update,edit,project
+10292,categories,taxonomy.tagcontroller.confirm,Tag / Confirm,TagController,confirm,view,project
+10293,categories,taxonomy.tagcontroller.create,Tag / Create,TagController,create,create,project
+10294,categories,taxonomy.tagcontroller.edit,Tag / Edit,TagController,edit,other,project
+10295,categories,taxonomy.tagcontroller.index,Tag / Index,TagController,index,view,project
+10296,categories,taxonomy.tagcontroller.remove,Tag / Remove,TagController,remove,delete,project
+10297,categories,taxonomy.tagcontroller.save,Tag / Save,TagController,save,other,project
+10298,categories,taxonomy.tagcontroller.update,Tag / Update,TagController,update,edit,project
+10299,users,users.authcontroller.check,Auth / Check,AuthController,check,view,application
+10300,users,users.authcontroller.login,Auth / Login,AuthController,login,other,application
+10301,users,users.authcontroller.logout,Auth / Logout,AuthController,logout,other,application
+10302,users,users.groupajaxcontroller.autocomplete,GroupAjax / Autocomplete,GroupAjaxController,autocomplete,view,project
+10303,users,users.groupcreationcontroller.save,GroupCreation / Save,GroupCreationController,save,create,project
+10304,users,users.groupcreationcontroller.show,GroupCreation / Show,GroupCreationController,show,view,project
+10305,users,users.grouplistcontroller.adduser,GroupList / Add user,GroupListController,addUser,create,project
+10306,users,users.grouplistcontroller.associate,GroupList / Associate,GroupListController,associate,create,project
+10307,users,users.grouplistcontroller.confirm,GroupList / Confirm,GroupListController,confirm,view,project
+10308,users,users.grouplistcontroller.dissociate,GroupList / Dissociate,GroupListController,dissociate,delete,project
+10309,users,users.grouplistcontroller.index,GroupList / Index,GroupListController,index,view,project
+10310,users,users.grouplistcontroller.remove,GroupList / Remove,GroupListController,remove,delete,project
+10311,users,users.grouplistcontroller.removeuser,GroupList / Remove user,GroupListController,removeUser,delete,project
+10312,users,users.grouplistcontroller.users,GroupList / Users,GroupListController,users,view,project
+10313,users,users.groupmodificationcontroller.save,GroupModification / Save,GroupModificationController,save,edit,project
+10314,users,users.groupmodificationcontroller.show,GroupModification / Show,GroupModificationController,show,view,project
+10315,users,users.oauthcontroller.unlink,OAuth / Unlink,OAuthController,unlink,other,application
+10316,users,users.passwordresetcontroller.change,PasswordReset / Change,PasswordResetController,change,edit,application
+10317,users,users.passwordresetcontroller.create,PasswordReset / Create,PasswordResetController,create,create,application
+10318,users,users.passwordresetcontroller.save,PasswordReset / Save,PasswordResetController,save,other,application
+10319,users,users.passwordresetcontroller.update,PasswordReset / Update,PasswordResetController,update,edit,application
+10320,users,users.projectuseroverviewcontroller.closed,ProjectUserOverview / Closed,ProjectUserOverviewController,closed,view,project
+10321,users,users.projectuseroverviewcontroller.managers,ProjectUserOverview / Managers,ProjectUserOverviewController,managers,view,project
+10322,users,users.projectuseroverviewcontroller.members,ProjectUserOverview / Members,ProjectUserOverviewController,members,view,project
+10323,users,users.projectuseroverviewcontroller.opens,ProjectUserOverview / Opens,ProjectUserOverviewController,opens,view,project
+10324,users,users.projectuseroverviewcontroller.users,ProjectUserOverview / Users,ProjectUserOverviewController,users,view,project
+10325,users,users.twofactorcontroller.check,TwoFactor / Check,TwoFactorController,check,view,application
+10326,users,users.twofactorcontroller.code,TwoFactor / Code,TwoFactorController,code,other,application
+10327,users,users.twofactorcontroller.deactivate,TwoFactor / Deactivate,TwoFactorController,deactivate,other,application
+10328,users,users.twofactorcontroller.disable,TwoFactor / Disable,TwoFactorController,disable,edit,application
+10329,users,users.twofactorcontroller.index,TwoFactor / Index,TwoFactorController,index,view,application
+10330,users,users.twofactorcontroller.qrcode,TwoFactor / Qrcode,TwoFactorController,qrcode,other,application
+10331,users,users.twofactorcontroller.show,TwoFactor / Show,TwoFactorController,show,view,application
+10332,users,users.twofactorcontroller.test,TwoFactor / Test,TwoFactorController,test,other,application
+10333,users,users.userajaxcontroller.autocomplete,UserAjax / Autocomplete,UserAjaxController,autocomplete,view,project
+10334,users,users.userajaxcontroller.mention,UserAjax / Mention,UserAjaxController,mention,view,project
+10335,users,users.userajaxcontroller.status,UserAjax / Status,UserAjaxController,status,view,project
+10336,users,users.userapiaccesscontroller.generate,UserApiAccess / Generate,UserApiAccessController,generate,create,application
+10337,users,users.userapiaccesscontroller.remove,UserApiAccess / Remove,UserApiAccessController,remove,delete,application
+10338,users,users.userapiaccesscontroller.show,UserApiAccess / Show,UserApiAccessController,show,view,application
+10339,users,users.usercreationcontroller.save,UserCreation / Save,UserCreationController,save,create,application
+10340,users,users.usercreationcontroller.show,UserCreation / Show,UserCreationController,show,view,application
+10341,users,users.usercredentialcontroller.changeauthentication,UserCredential / Change authentication,UserCredentialController,changeAuthentication,edit,application
+10342,users,users.usercredentialcontroller.changepassword,UserCredential / Change password,UserCredentialController,changePassword,edit,application
+10343,users,users.usercredentialcontroller.saveauthentication,UserCredential / Save authentication,UserCredentialController,saveAuthentication,edit,application
+10344,users,users.usercredentialcontroller.savepassword,UserCredential / Save password,UserCredentialController,savePassword,edit,application
+10345,users,users.usercredentialcontroller.unlock,UserCredential / Unlock,UserCredentialController,unlock,other,application
+10346,users,users.userimportcontroller.save,UserImport / Save,UserImportController,save,create,application
+10347,users,users.userimportcontroller.show,UserImport / Show,UserImportController,show,view,application
+10348,users,users.userimportcontroller.template,UserImport / Template,UserImportController,template,view,application
+10349,users,users.userinvitecontroller.register,UserInvite / Register,UserInviteController,register,create,application
+10350,users,users.userinvitecontroller.save,UserInvite / Save,UserInviteController,save,create,application
+10351,users,users.userinvitecontroller.show,UserInvite / Show,UserInviteController,show,view,application
+10352,users,users.userinvitecontroller.signup,UserInvite / Signup,UserInviteController,signup,create,application
+10353,users,users.userlistcontroller.search,UserList / Search,UserListController,search,view,application
+10354,users,users.userlistcontroller.show,UserList / Show,UserListController,show,view,application
+10355,users,users.usermodificationcontroller.save,UserModification / Save,UserModificationController,save,edit,application
+10356,users,users.usermodificationcontroller.show,UserModification / Show,UserModificationController,show,view,application
+10357,users,users.userstatuscontroller.confirmdisable,UserStatus / Confirm disable,UserStatusController,confirmDisable,other,application
+10358,users,users.userstatuscontroller.confirmenable,UserStatus / Confirm enable,UserStatusController,confirmEnable,other,application
+10359,users,users.userstatuscontroller.confirmremove,UserStatus / Confirm remove,UserStatusController,confirmRemove,delete,application
+10360,users,users.userstatuscontroller.disable,UserStatus / Disable,UserStatusController,disable,edit,application
+10361,users,users.userstatuscontroller.enable,UserStatus / Enable,UserStatusController,enable,edit,application
+10362,users,users.userstatuscontroller.remove,UserStatus / Remove,UserStatusController,remove,delete,application
+10363,users,users.userviewcontroller.external,UserView / External,UserViewController,external,view,application
+10364,users,users.userviewcontroller.integrations,UserView / Integrations,UserViewController,integrations,view,application
+10365,users,users.userviewcontroller.lastlogin,UserView / Last login,UserViewController,lastLogin,view,application
+10366,users,users.userviewcontroller.notifications,UserView / Notifications,UserViewController,notifications,view,application
+10367,users,users.userviewcontroller.passwordreset,UserView / Password reset,UserViewController,passwordReset,view,application
+10368,users,users.userviewcontroller.profile,UserView / Profile,UserViewController,profile,view,application
+10369,users,users.userviewcontroller.removesession,UserView / Remove session,UserViewController,removeSession,delete,application
+10370,users,users.userviewcontroller.sessions,UserView / Sessions,UserViewController,sessions,view,application
+10371,users,users.userviewcontroller.share,UserView / Share,UserViewController,share,other,application
+10372,users,users.userviewcontroller.show,UserView / Show,UserViewController,show,view,application
+10373,users,users.userviewcontroller.timesheet,UserView / Timesheet,UserViewController,timesheet,view,application

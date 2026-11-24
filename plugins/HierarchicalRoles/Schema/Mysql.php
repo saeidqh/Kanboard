@@ -4,7 +4,7 @@ namespace Kanboard\Plugin\HierarchicalRoles\Schema;
 
 use PDO;
 
-const VERSION = 2;
+const VERSION = 3;
 
 function version_1(PDO $pdo)
 {
@@ -83,4 +83,120 @@ function version_2(PDO $pdo)
         (5, 'Members & Permissions', 'members', 'Manage project members and permissions'),
         (6, 'Categories', 'categories', 'Manage task categories')
     ");
+}
+
+
+function version_3(PDO $pdo)
+{
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS plugin_permission_modules (
+            id INT NOT NULL,
+            name VARCHAR(100) NOT NULL,
+            slug VARCHAR(80) NOT NULL,
+            description VARCHAR(255) DEFAULT NULL,
+            PRIMARY KEY (id),
+            UNIQUE KEY uniq_permission_module_slug (slug)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS plugin_permissions (
+            id INT NOT NULL,
+            module_id INT NOT NULL,
+            code VARCHAR(160) NOT NULL,
+            title VARCHAR(190) NOT NULL,
+            controller VARCHAR(100) NOT NULL,
+            action VARCHAR(100) NOT NULL,
+            operation_type VARCHAR(20) NOT NULL DEFAULT 'other',
+            access_scope VARCHAR(20) NOT NULL DEFAULT 'project',
+            is_active TINYINT(1) NOT NULL DEFAULT 1,
+            created_at INT NOT NULL DEFAULT 0,
+            PRIMARY KEY (id),
+            UNIQUE KEY uniq_permission_code (code),
+            KEY idx_permission_module (module_id),
+            KEY idx_permission_type (operation_type),
+            KEY idx_permission_controller_action (controller, action)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS plugin_role_permissions (
+            id INT NOT NULL AUTO_INCREMENT,
+            project_id INT NOT NULL,
+            role_id INT NOT NULL,
+            permission_id INT NOT NULL,
+            created_at INT NOT NULL DEFAULT 0,
+            created_by INT NOT NULL DEFAULT 0,
+            PRIMARY KEY (id),
+            UNIQUE KEY uniq_project_role_permission (project_id, role_id, permission_id),
+            KEY idx_rp_role (project_id, role_id),
+            KEY idx_rp_permission (permission_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS plugin_user_permissions (
+            id INT NOT NULL AUTO_INCREMENT,
+            project_id INT NOT NULL,
+            user_id INT NOT NULL,
+            permission_id INT NOT NULL,
+            effect VARCHAR(10) NOT NULL DEFAULT 'allow',
+            created_at INT NOT NULL DEFAULT 0,
+            created_by INT NOT NULL DEFAULT 0,
+            PRIMARY KEY (id),
+            UNIQUE KEY uniq_project_user_permission (project_id, user_id, permission_id),
+            KEY idx_up_user (project_id, user_id),
+            KEY idx_up_permission (permission_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS plugin_permission_audit (
+            id BIGINT NOT NULL AUTO_INCREMENT,
+            project_id INT NOT NULL,
+            actor_id INT NOT NULL DEFAULT 0,
+            subject_type VARCHAR(20) NOT NULL,
+            subject_id INT NOT NULL,
+            permission_id INT NOT NULL,
+            change_type VARCHAR(20) NOT NULL,
+            old_effect VARCHAR(10) DEFAULT NULL,
+            new_effect VARCHAR(10) DEFAULT NULL,
+            created_at INT NOT NULL DEFAULT 0,
+            PRIMARY KEY (id),
+            KEY idx_pa_project_time (project_id, created_at),
+            KEY idx_pa_subject (subject_type, subject_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+
+    $moduleStmt = $pdo->prepare('INSERT IGNORE INTO plugin_permission_modules (id, name, slug, description) VALUES (?, ?, ?, ?)');
+    $modules = array(
+        array(1, 'Administration', 'administration', 'Global settings and plugins'),
+        array(2, 'Analytics', 'analytics', 'Charts and analytics'),
+        array(3, 'Board Management', 'board_management', 'Columns, swimlanes and board'),
+        array(4, 'Categories', 'categories', 'Categories and tags'),
+        array(5, 'Comments', 'comments', 'Comments and activity'),
+        array(6, 'Documents', 'documents', 'Files and attachments'),
+        array(7, 'Projects', 'projects', 'Project lifecycle and settings'),
+        array(8, 'Reports', 'reports', 'Search, export, feeds and dashboards'),
+        array(9, 'Subtasks', 'subtasks', 'Subtask lifecycle'),
+        array(10, 'System', 'system', 'System and miscellaneous'),
+        array(11, 'Tasks', 'tasks', 'Task lifecycle and task links'),
+        array(12, 'Users', 'users', 'User and group administration'),
+    );
+    foreach ($modules as $module) $moduleStmt->execute($module);
+
+    $permissionStmt = $pdo->prepare('INSERT IGNORE INTO plugin_permissions (id, module_id, code, title, controller, action, operation_type, access_scope, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)');
+    foreach (\Kanboard\Plugin\HierarchicalRoles\Model\PermissionCatalog::all() as $permission) {
+        $permissionStmt->execute(array(
+            (int) $permission[0],
+            (int) $permission[1],
+            $permission[2],
+            $permission[3],
+            $permission[4],
+            $permission[5],
+            $permission[6],
+            $permission[7],
+            time()
+        ));
+    }
 }
