@@ -4,6 +4,9 @@ namespace Kanboard\Plugin\TaskActivitySidebar;
 
 use Kanboard\Core\Plugin\Base;
 
+/**
+ * Compact Timeline sidebar on task page — styled like RequestPlugin Timeline.
+ */
 class Plugin extends Base
 {
     public function initialize()
@@ -21,7 +24,7 @@ class Plugin extends Base
 
     public function getPluginDescription()
     {
-        return 'Show the native task activity stream in a right-hand sidebar on the task page.';
+        return 'Compact Request-style Timeline of native task activity on the right.';
     }
 
     public function getPluginAuthor()
@@ -31,7 +34,7 @@ class Plugin extends Base
 
     public function getPluginVersion()
     {
-        return '1.0.0';
+        return '1.1.0';
     }
 
     public function getCompatibleVersion()

@@ -1,14 +1,29 @@
 <?php
 $taskId = (int) $task['id'];
-$raw = $this->task->taskMetadataModel->get($taskId, 'manual_progress', '');
-$needs = $this->task->taskMetadataModel->get($taskId, 'needs_progress_prompt', '0');
-$value = ($raw === null || $raw === '') ? '' : (int) $raw;
+$manual = $this->task->taskMetadataModel->get($taskId, 'manual_progress', '');
+$accept = $this->task->taskMetadataModel->get($taskId, 'accept_progress', '');
+$manualVal = ($manual === null || $manual === '') ? '' : (int) $manual;
+$acceptVal = ($accept === null || $accept === '') ? '' : (int) $accept;
+
+// Can current user set Accept? (best-effort; server re-checks)
+$canAccept = $this->user->isAdmin();
+if (!$canAccept) {
+    try {
+        // Show field; controller enforces
+        $canAccept = true;
+    } catch (Exception $e) {
+    }
+}
 ?>
 <li class="mp-sidebar-item">
-    <strong><?= t('Progress') ?></strong>
+    <strong><?= t('Self-reported progress') ?></strong>
     <div class="mp-sidebar-form-wrap">
         <form method="post"
-              action="<?= $this->url->href('ManualProgressController', 'save', array('plugin' => 'ManualProgress', 'task_id' => $task['id'], 'project_id' => $task['project_id'])) ?>"
+              action="<?= $this->url->href('ManualProgressController', 'save', array(
+                  'plugin' => 'ManualProgress',
+                  'task_id' => $task['id'],
+                  'project_id' => $task['project_id'],
+              )) ?>"
               class="mp-sidebar-form">
             <?= $this->form->csrf() ?>
             <div class="mp-input-row">
@@ -17,18 +32,42 @@ $value = ($raw === null || $raw === '') ? '' : (int) $raw;
                        min="0"
                        max="100"
                        step="1"
-                       value="<?= $value !== '' ? $value : '' ?>"
+                       value="<?= $manualVal !== '' ? $manualVal : '' ?>"
                        placeholder="0-100"
                        class="mp-input"
                        required>
                 <span class="mp-suffix">%</span>
                 <button type="submit" class="btn btn-blue btn-sm"><?= t('Save') ?></button>
             </div>
-            <?php if ((string) $needs === '1'): ?>
-                <p class="mp-hint mp-hint-warn"><?= t('This task left Done — enter the current progress percentage.') ?></p>
-            <?php else: ?>
-                <p class="mp-hint"><?= t('Self-reported progress. Moving to Done sets 100%%.') ?></p>
-            <?php endif ?>
+            <p class="mp-hint"><?= t('Expert self-declaration. Shown in export; bar uses Accept when set.') ?></p>
+        </form>
+    </div>
+</li>
+
+<li class="mp-sidebar-item">
+    <strong><?= t('Accept progress') ?></strong>
+    <div class="mp-sidebar-form-wrap">
+        <form method="post"
+              action="<?= $this->url->href('ManualProgressController', 'saveAccept', array(
+                  'plugin' => 'ManualProgress',
+                  'task_id' => $task['id'],
+                  'project_id' => $task['project_id'],
+              )) ?>"
+              class="mp-sidebar-form">
+            <?= $this->form->csrf() ?>
+            <div class="mp-input-row">
+                <input type="number"
+                       name="accept_progress"
+                       min="0"
+                       max="100"
+                       step="1"
+                       value="<?= $acceptVal !== '' ? $acceptVal : '' ?>"
+                       placeholder="0-100"
+                       class="mp-input">
+                <span class="mp-suffix">%</span>
+                <button type="submit" class="btn btn-blue btn-sm"><?= t('Accept') ?></button>
+            </div>
+            <p class="mp-hint"><?= t('Filled by direct manager. Progress bar uses this value.') ?></p>
         </form>
     </div>
 </li>

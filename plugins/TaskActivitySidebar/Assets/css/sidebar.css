@@ -1,99 +1,148 @@
-/* Native activity as right sidebar on task page */
-@media (min-width: 1200px) {
-    body.page-task-show .sidebar-content,
-    body.tt-has-timeline .sidebar-content {
-        padding-right: 340px !important;
-        box-sizing: border-box;
+/**
+ * Task Timeline — same visual language as RequestPlugin Timeline.
+ * Compact, does not steal the whole screen on zoom.
+ */
+
+/* Layout: push main content, fixed narrow rail on large screens */
+@media (min-width: 1100px) {
+    /* Task page main column leaves room for side rail */
+    body .sidebar-content {
+        /* only when our rail exists */
     }
-    .tas-rail {
+    .tas-side {
         position: fixed;
-        top: 64px;
-        right: 12px;
-        width: 320px;
-        max-height: calc(100vh - 80px);
-        z-index: 20;
+        top: 72px;
+        right: 16px;
+        width: 300px;
+        max-height: calc(100vh - 96px);
+        z-index: 15;
+        overflow: auto;
     }
 }
 
-.tas-rail-inner {
+@media (max-width: 1099px) {
+    .tas-side {
+        position: static;
+        width: 100%;
+        max-width: 480px;
+        margin: 16px auto 24px;
+    }
+}
+
+.tas-panel {
     background: #fff;
-    border: 1px solid #e6eaf0;
-    border-radius: 12px;
-    box-shadow: 0 8px 28px rgba(15, 23, 42, 0.06);
-    max-height: inherit;
-    overflow: auto;
-    padding: 12px 14px 16px;
+    border: 1px solid #e6e9ef;
+    border-radius: 10px;
+    padding: 14px 16px 12px;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
 }
 
-body.night-mode .tas-rail-inner,
-body.dark .tas-rail-inner {
-    background: #1e2430;
-    border-color: #2c3545;
-    color: #e8eef7;
+.tas-panel h3 {
+    margin: 0 0 12px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #323338;
 }
 
-.tas-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 12px;
-}
-.tas-header h3 {
+/* Timeline list — mirror .req-timeline */
+.tas-timeline {
+    list-style: none;
+    padding: 0;
     margin: 0;
-    font-size: 15px;
-    font-weight: 750;
 }
-.tas-link {
+
+.tas-timeline-item {
+    position: relative;
+    padding: 0 0 14px 16px;
+    border-left: 2px solid #e6e9ef;
+    margin-left: 6px;
+}
+
+.tas-timeline-item:last-child {
+    border-left-color: transparent;
+    padding-bottom: 4px;
+}
+
+.tas-timeline-item:before {
+    content: "";
+    position: absolute;
+    left: -6px;
+    top: 4px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #6366f1;
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 1px #c7d2fe;
+}
+
+.tas-timeline-action {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 13px;
+    line-height: 1.3;
+}
+
+.tas-timeline-action strong {
+    color: #323338;
+    font-weight: 700;
+}
+
+.tas-timeline-action small {
+    color: #676879;
+    font-size: 11px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.tas-timeline-who {
+    font-size: 12.5px;
+    color: #676879;
+    margin-top: 2px;
+}
+
+.tas-timeline-note {
+    margin-top: 4px;
+    font-size: 12.5px;
+    color: #4b5870;
+    background: #f5f6f8;
+    padding: 6px 8px;
+    border-radius: 6px;
+    line-height: 1.35;
+    word-break: break-word;
+}
+
+.tas-footer-link {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid #eef0f4;
+    text-align: right;
+}
+
+.tas-footer-link a {
     font-size: 12px;
     font-weight: 600;
     color: #4f46e5;
     text-decoration: none;
 }
-.tas-link:hover { text-decoration: underline; }
 
-.tas-empty {
-    margin: 6px 0;
-    font-size: 12.5px;
-    color: #667085;
+.tas-footer-link a:hover {
+    text-decoration: underline;
 }
 
-.tas-list { display: flex; flex-direction: column; gap: 12px; }
-
-.tas-item {
-    border-left: 3px solid #c7d2fe;
-    padding: 4px 0 4px 10px;
+body.night-mode .tas-panel,
+body.dark .tas-panel {
+    background: #1e2430;
+    border-color: #2c3545;
 }
-.tas-when {
-    font-size: 11px;
-    color: #667085;
-    font-variant-numeric: tabular-nums;
+body.night-mode .tas-timeline-action strong,
+body.dark .tas-timeline-action strong {
+    color: #e8eef7;
 }
-.tas-author {
-    font-size: 12px;
-    font-weight: 700;
-    color: #334155;
-    margin-top: 1px;
-}
-.tas-event {
-    font-size: 12.5px;
-    color: #0f172a;
-    line-height: 1.4;
-    margin-top: 2px;
-    word-break: break-word;
-}
-.tas-event p { margin: 0 0 4px; }
-
-body.night-mode .tas-author,
-body.dark .tas-author { color: #e2e8f0; }
-body.night-mode .tas-event,
-body.dark .tas-event { color: #f1f5f9; }
-
-@media (max-width: 1199px) {
-    .tas-rail {
-        position: static;
-        width: 100%;
-        margin: 16px 0 24px;
-        max-height: none;
-    }
+body.night-mode .tas-timeline-note,
+body.dark .tas-timeline-note {
+    background: #2a3344;
+    color: #cbd5e1;
 }

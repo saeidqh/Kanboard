@@ -1,0 +1,56 @@
+/**
+ * Priority spectrum — purple only (neutral → deep purple)
+ * 0 خنثی | 1 کم | 2 متوسط | 3 متوسط بالا | 4 بحرانی
+ */
+.task-board.prio-card { position: relative; overflow: hidden; border-left-width: 0 !important; }
+.task-board.prio-card .prio-strip {
+  position: absolute; top: 0; left: 0; width: 6px; height: 100%;
+  border-radius: 3px 0 0 3px; z-index: 2;
+}
+.task-board.prio-0 { background: linear-gradient(135deg, #fafafa 0%, #f4f4f5 55%, #f0f0f2 100%) !important; }
+.task-board.prio-0 .prio-strip { background: linear-gradient(180deg, #d4d4d8, #a1a1aa); }
+
+.task-board.prio-1 { background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 50%, #ede9fe 100%) !important; }
+.task-board.prio-1 .prio-strip { background: linear-gradient(180deg, #e9d5ff, #d8b4fe); }
+
+.task-board.prio-2 { background: linear-gradient(135deg, #f5f3ff 0%, #e9d5ff 45%, #ddd6fe 100%) !important; }
+.task-board.prio-2 .prio-strip { background: linear-gradient(180deg, #c084fc, #a78bfa); }
+
+.task-board.prio-3 {
+  background: linear-gradient(135deg, #ede9fe 0%, #ddd6fe 40%, #c4b5fd 100%) !important;
+  box-shadow: 0 1px 0 rgba(124, 58, 237, 0.12), 0 4px 12px rgba(124, 58, 237, 0.08);
+}
+.task-board.prio-3 .prio-strip {
+  background: linear-gradient(180deg, #a78bfa, #8b5cf6 55%, #7c3aed); width: 7px;
+}
+
+.task-board.prio-4, .task-board.prio-5 {
+  background: linear-gradient(135deg, #e9d5ff 0%, #d8b4fe 35%, #c084fc 100%) !important;
+  box-shadow: 0 1px 0 rgba(91, 33, 182, 0.18), 0 4px 16px rgba(91, 33, 182, 0.14);
+}
+.task-board.prio-4 .prio-strip, .task-board.prio-5 .prio-strip {
+  background: linear-gradient(180deg, #9333ea, #7e22ce 50%, #5b21b6); width: 8px;
+}
+
+.prio-badge {
+  display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 999px;
+  font-size: 10px; font-weight: 800; letter-spacing: 0.4px; color: #fff; vertical-align: middle;
+}
+.prio-badge.prio-0 { background: linear-gradient(90deg, #a1a1aa, #71717a); }
+.prio-badge.prio-1 { background: linear-gradient(90deg, #e9d5ff, #c4b5fd); color: #5b21b6; }
+.prio-badge.prio-2 { background: linear-gradient(90deg, #c084fc, #8b5cf6); }
+.prio-badge.prio-3 { background: linear-gradient(90deg, #a78bfa, #7c3aed); }
+.prio-badge.prio-4, .prio-badge.prio-5 { background: linear-gradient(90deg, #9333ea, #5b21b6); }
+
+.prio-detail-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px;
+  border-radius: 999px; font-weight: 700; font-size: 13px; color: #fff;
+}
+.prio-detail-chip.prio-0 { background: linear-gradient(90deg, #a1a1aa, #71717a); }
+.prio-detail-chip.prio-1 { background: linear-gradient(90deg, #e9d5ff, #c4b5fd); color: #5b21b6; }
+.prio-detail-chip.prio-2 { background: linear-gradient(90deg, #c084fc, #8b5cf6); }
+.prio-detail-chip.prio-3 { background: linear-gradient(90deg, #a78bfa, #7c3aed); }
+.prio-detail-chip.prio-4, .prio-detail-chip.prio-5 { background: linear-gradient(90deg, #9333ea, #5b21b6); }
+
+.task-board.prio-card .task-board-title a { color: #1e1b4b; }
+.task-board.prio-card .task-board-assignee { color: #3730a3; }

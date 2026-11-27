@@ -4,6 +4,10 @@ namespace Kanboard\Plugin\HierarchicalRoles\Model;
 
 use Kanboard\Core\Base;
 
+/**
+ * UPDATED: supports is_virtual column.
+ * Replace plugins/HierarchicalRoles/Model/HierarchicalRoleModel.php with this file.
+ */
 class HierarchicalRoleModel extends Base
 {
     const TABLE = 'plugin_hierarchical_roles';
@@ -60,6 +64,9 @@ class HierarchicalRoleModel extends Base
             }
         }
 
+        $isVirtual = !empty($values['is_virtual']) ? 1 : 0;
+        $canForward = !empty($values['can_forward']) ? 1 : 0;
+
         return $this->db->table(self::TABLE)->persist(array(
             'project_id'  => (int) $values['project_id'],
             'title'       => trim($values['title']),
@@ -67,6 +74,8 @@ class HierarchicalRoleModel extends Base
             'level'       => $level,
             'description' => isset($values['description']) ? $values['description'] : null,
             'position'    => isset($values['position']) ? (int) $values['position'] : 0,
+            'is_virtual'  => $isVirtual,
+            'can_forward' => $canForward,
             'created_at'  => $now,
             'updated_at'  => $now,
         ));
@@ -77,7 +86,6 @@ class HierarchicalRoleModel extends Base
         $id = (int) $values['id'];
         $parentId = !empty($values['parent_id']) ? (int) $values['parent_id'] : null;
 
-        // Prevent circular reference
         if ($parentId && $this->isDescendant($id, $parentId)) {
             return false;
         }
@@ -90,16 +98,20 @@ class HierarchicalRoleModel extends Base
             }
         }
 
+        $isVirtual = !empty($values['is_virtual']) ? 1 : 0;
+        $canForward = !empty($values['can_forward']) ? 1 : 0;
+
         $result = $this->db->table(self::TABLE)->eq('id', $id)->update(array(
             'title'       => trim($values['title']),
             'parent_id'   => $parentId,
             'level'       => $level,
             'description' => isset($values['description']) ? $values['description'] : null,
             'position'    => isset($values['position']) ? (int) $values['position'] : 0,
+            'is_virtual'  => $isVirtual,
+            'can_forward' => $canForward,
             'updated_at'  => time(),
         ));
 
-        // Recalculate children levels
         $this->recalculateLevels($id, $level);
 
         return $result;
@@ -120,7 +132,6 @@ class HierarchicalRoleModel extends Base
 
     public function remove($id)
     {
-        // Move children to parent of deleted node (or null)
         $role = $this->getById($id);
         if (!$role) {
             return false;
@@ -130,18 +141,12 @@ class HierarchicalRoleModel extends Base
             ->eq('parent_id', $id)
             ->update(array('parent_id' => $role['parent_id']));
 
-        // Remove user assignments for this role
         $this->db->table('plugin_hierarchical_role_users')->eq('role_id', $id)->remove();
-
-        // Remove access grants for this role
         $this->db->table('plugin_role_access')->eq('role_id', $id)->remove();
 
         return $this->db->table(self::TABLE)->eq('id', $id)->remove();
     }
 
-    /**
-     * Get all descendant role IDs (children, grandchildren, ...)
-     */
     public function getDescendantIds($roleId)
     {
         $ids = array();
@@ -158,9 +163,6 @@ class HierarchicalRoleModel extends Base
         }
     }
 
-    /**
-     * Check if $possibleDescendant is under $roleId
-     */
     public function isDescendant($roleId, $possibleDescendant)
     {
         $descendants = $this->getDescendantIds($roleId);
@@ -177,7 +179,8 @@ class HierarchicalRoleModel extends Base
                 continue;
             }
             $prefix = str_repeat('— ', max(0, (int) $role['level'] - 1));
-            $list[$role['id']] = $prefix . $role['title'] . ' (L' . $role['level'] . ')';
+            $virtual = !empty($role['is_virtual']) ? ' [V]' : '';
+            $list[$role['id']] = $prefix . $role['title'] . ' (L' . $role['level'] . ')' . $virtual;
         }
 
         return $list;

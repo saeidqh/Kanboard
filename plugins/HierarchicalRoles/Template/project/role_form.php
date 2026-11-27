@@ -57,6 +57,20 @@
     margin-left: 8px;
     vertical-align: middle;
 }
+.hr-role-form .hr-virtual-box {
+    margin-top: 16px;
+    padding: 12px 14px;
+    background: #fff8e1;
+    border: 1px solid #ffe082;
+    border-radius: 8px;
+}
+.hr-role-form .hr-virtual-box label {
+    margin-top: 0;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
 .hr-role-form .page-header h2 {
     margin-bottom: 4px;
 }
@@ -122,6 +136,32 @@
                 <?= $this->form->number('position', $values, $errors, array('min="0"', 'placeholder="0"')) ?>
                 <p class="form-help"><?= t('Lower number appears higher in the list.') ?></p>
             </div>
+        </div>
+
+        <div class="hr-virtual-box">
+            <label>
+                <input type="checkbox"
+                       name="is_virtual"
+                       value="1"
+                       <?= !empty($values['is_virtual']) ? 'checked' : '' ?>>
+                <?= t('Virtual role') ?>
+            </label>
+            <p class="form-help" style="margin-top:6px">
+                <?= t('If enabled, users in this role can assign/forward tasks to ANY project member without hierarchy limits, and they see all tasks they created or participated in.') ?>
+            </p>
+        </div>
+
+        <div class="hr-virtual-box" style="background:#ffebee;border-color:#ef9a9a;margin-top:12px">
+            <label>
+                <input type="checkbox"
+                       name="can_forward"
+                       value="1"
+                       <?= !empty($values['can_forward']) ? 'checked' : '' ?>>
+                <?= t('Can forward tasks') ?>
+            </label>
+            <p class="form-help" style="margin-top:6px">
+                <?= t('If enabled, users in this role (when they are the current assignee) see the red Forward button and can forward the task down the org tree. Give this to any position you want.') ?>
+            </p>
         </div>
 
         <div class="form-actions">

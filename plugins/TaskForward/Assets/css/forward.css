@@ -1,0 +1,170 @@
+.tf-forward-form .tf-select,
+.tf-forward-form .tf-textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border: 1px solid #cfd8dc;
+    border-radius: 6px;
+    margin-bottom: 8px;
+}
+.tf-subtitle {
+    color: #78909c;
+    font-size: 13px;
+}
+.tf-board-badge {
+    display: inline-block;
+    background: #e3f2fd;
+    color: #1565c0;
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 8px;
+    margin-left: 4px;
+    vertical-align: middle;
+}
+.tf-chain-count {
+    color: #607d8b;
+    font-size: 12px;
+    margin-left: 6px;
+}
+.tf-chain-last {
+    font-size: 12px;
+    color: #546e7a;
+    margin-top: 4px;
+}
+.tf-chain-list table {
+    width: 100%;
+}
+
+
+/* ===== Prominent red Forward button on task summary (blue header) ===== */
+.tf-header-forward {
+    margin: 0 0 12px 0;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+}
+
+.tf-header-forward a.tf-btn-forward,
+.tf-header-forward .tf-btn-forward,
+a.tf-btn-forward,
+.tf-header-forward a {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 8px;
+    background: linear-gradient(180deg, #e53935 0%, #c62828 100%) !important;
+    color: #fff !important;
+    border: none !important;
+    border-radius: 8px !important;
+    padding: 10px 20px !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.3px;
+    text-decoration: none !important;
+    box-shadow: 0 2px 8px rgba(198, 40, 40, 0.35);
+    cursor: pointer;
+    transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+}
+
+.tf-header-forward a:hover,
+a.tf-btn-forward:hover {
+    filter: brightness(1.08);
+    box-shadow: 0 4px 14px rgba(198, 40, 40, 0.45);
+    transform: translateY(-1px);
+    color: #fff !important;
+}
+
+
+/* ===== Forward button inline beside Priority in task summary ===== */
+.task-summary-column ul.no-bullet {
+    /* keep normal list */
+}
+
+/* Hide duplicate core "Priority: N" text row if our chip exists — optional, leave both */
+
+.tf-priority-li {
+    display: flex !important;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 6px;
+}
+
+.tf-forward-inline-li {
+    list-style: none;
+    margin: 0 !important;
+    padding: 0 !important;
+    /* pull up to sit on same visual line as Priority chip above */
+    margin-top: -6px !important;
+    margin-bottom: 4px !important;
+}
+
+.tf-forward-inline-wrap {
+    display: inline-flex;
+    align-items: center;
+}
+
+.tf-btn-forward,
+a.tf-btn-forward {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 6px;
+    background: linear-gradient(180deg, #e53935 0%, #c62828 100%) !important;
+    color: #fff !important;
+    border: none !important;
+    border-radius: 8px !important;
+    padding: 6px 14px !important;
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.2px;
+    text-decoration: none !important;
+    box-shadow: 0 2px 6px rgba(198, 40, 40, 0.3);
+    cursor: pointer;
+    line-height: 1.2;
+    vertical-align: middle;
+}
+a.tf-btn-forward:hover {
+    filter: brightness(1.08);
+    color: #fff !important;
+    box-shadow: 0 3px 10px rgba(198, 40, 40, 0.4);
+}
+
+/* Place Forward immediately after Priority chip using flex on parent column list items grouping */
+.task-summary-column .tf-priority-li + .tf-forward-inline-li {
+    display: inline-block !important;
+    margin-top: -28px !important;
+    margin-left: auto;
+    float: none;
+    position: relative;
+    /* sit to the right of priority on same row when space allows */
+}
+
+/* Better: use a shared flex row via negative margin technique on wide screens */
+@media (min-width: 700px) {
+    .task-summary-column .tf-priority-li {
+        display: inline-flex !important;
+        width: auto;
+        max-width: calc(100% - 140px);
+        vertical-align: middle;
+    }
+    .task-summary-column .tf-forward-inline-li {
+        display: inline-flex !important;
+        margin-top: 6px !important;
+        margin-left: 10px !important;
+        vertical-align: middle;
+    }
+}
+
+/* Priority + Forward on one row */
+.tf-priority-forward-row {
+    display: flex !important;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 12px;
+    margin-top: 8px !important;
+}
+.tf-priority-forward-row .prio-detail-chip {
+    margin: 0 2px;
+}
+.tf-priority-forward-row .tf-btn-forward {
+    margin-left: 4px;
+}

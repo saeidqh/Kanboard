@@ -18,11 +18,17 @@
 <?php endif ?>
 
 <?php
-// پیشرفت دستی از metadata پلاگین ManualProgress
-$raw = $this->task->taskMetadataModel->get($task['id'], 'manual_progress', null);
-$hasValue = ($raw !== null && $raw !== '');
-$progress_percent = $hasValue ? max(0, min(100, (int) $raw)) : 0;
+// ===== Progress: Accept first, else self-reported (ManualProgress metadata) =====
+$rawAccept = $this->task->taskMetadataModel->get($task['id'], 'accept_progress', null);
+$rawManual = $this->task->taskMetadataModel->get($task['id'], 'manual_progress', null);
+$displayRaw = ($rawAccept !== null && $rawAccept !== '') ? $rawAccept : $rawManual;
+$hasValue = ($displayRaw !== null && $displayRaw !== '');
+$progress_percent = $hasValue ? max(0, min(100, (int) $displayRaw)) : 0;
+$isAccept = ($rawAccept !== null && $rawAccept !== '');
 $progress_label = $hasValue ? ($progress_percent . '%') : '';
+$barColor = $isAccept ? '#2e7d32' : '#27ae60';
+$trackColor = $isAccept ? '#e8f5e9' : '#e8f8ef';
+$textColor = $isAccept ? '#1b5e20' : '#1e7e45';
 ?>
 
 <?php if ($progress_label !== ''): ?>
@@ -30,14 +36,28 @@ $progress_label = $hasValue ? ($progress_percent . '%') : '';
      data-task-id="<?= (int) $task['id'] ?>"
      data-project-id="<?= (int) $task['project_id'] ?>"
      data-progress="<?= (int) $progress_percent ?>"
+     data-source="<?= $isAccept ? 'accept' : 'manual' ?>"
+     title="<?= $isAccept ? t('Accept progress') : t('Self-reported progress') ?>: <?= (int) $progress_percent ?>%"
      style="margin-top: 6px; padding: 2px 0;">
-    <div style="display: flex; justify-content: space-between; font-size: 11px; color: #1e7e45; margin-bottom: 3px; font-weight: bold; direction: ltr;">
-        <span><?= $progress_label ?></span>
+    <div style="display: flex; justify-content: space-between; font-size: 11px; color: <?= $textColor ?>; margin-bottom: 3px; font-weight: bold; direction: ltr;">
+        <span><?= $progress_label ?><?= $isAccept ? ' ✓' : '' ?></span>
     </div>
-    <div style="background-color: #e8f8ef; border-radius: 4px; height: 7px; width: 100%; overflow: hidden;">
-        <div style="background-color: #27ae60; height: 100%; width: <?= (int) $progress_percent ?>%; transition: width 0.3s ease;"></div>
+    <div style="background-color: <?= $trackColor ?>; border-radius: 4px; height: 7px; width: 100%; overflow: hidden;">
+        <div style="background: <?= $isAccept
+            ? 'linear-gradient(90deg, #66bb6a, #2e7d32)'
+            : 'linear-gradient(90deg, #7dcea0, #27ae60)' ?>; height: 100%; width: <?= (int) $progress_percent ?>%; transition: width 0.3s ease;"></div>
     </div>
 </div>
+<?php endif ?>
+
+<?php
+// Priority badge on card (spectrum)
+$prio = isset($task['priority']) ? (int) $task['priority'] : 0;
+if ($prio > 0):
+    $prioLabels = array(1 => 'P1', 2 => 'P2', 3 => 'P3', 4 => 'P4', 5 => 'P5');
+    $prioText = isset($prioLabels[$prio]) ? $prioLabels[$prio] : ('P' . $prio);
+?>
+<span class="prio-badge prio-<?= $prio ?>" title="<?= t('Priority') ?>: <?= $prio ?>"><?= $prioText ?></span>
 <?php endif ?>
 
 <div class="task-board-icons">
@@ -52,3 +72,5 @@ $progress_label = $hasValue ? ($progress_percent . '%') : '';
         <?= $this->hook->render('template:board:task:icons', array('task' => $task)) ?>
     </div>
 </div>
+
+<?= $this->hook->render('template:board:task:footer', array('task' => $task)) ?>

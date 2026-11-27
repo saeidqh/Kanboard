@@ -110,7 +110,7 @@
         setTimeout(function () {
             checkNeedsPrompt(taskId, projectId)
                 .done(function (res) {
-                    if (!res || !res.ok || !res.needs_prompt) return;
+                    if (!res || !res.ok || !res.needs_prompt_disabled) return;
                     var suggested = (res.progress === null || res.progress === '') ? 90 : res.progress;
                     askAndSave(taskId, projectId, suggested, $card);
                 });

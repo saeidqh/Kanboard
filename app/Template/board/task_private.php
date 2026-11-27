@@ -1,18 +1,31 @@
+<?php
+// Priority class for spectrum coloring (0–5+)
+$prio = isset($task['priority']) ? (int) $task['priority'] : 0;
+if ($prio < 0) {
+    $prio = 0;
+}
+if ($prio > 5) {
+    $prio = 5;
+}
+?>
 <div class="
         task-board
         <?= $task['is_draggable'] ? 'draggable-item ' : '' ?>
         <?= $task['is_active'] == 1 ? 'task-board-status-open '.($task['date_modification'] > (time() - $board_highlight_period) ? 'task-board-recent' : '') : 'task-board-status-closed' ?>
-        color-<?= $task['color_id'] ?>"
+        color-<?= $task['color_id'] ?>
+        prio-card prio-<?= $prio ?>"
      data-task-id="<?= $task['id'] ?>"
      data-column-id="<?= $task['column_id'] ?>"
      data-swimlane-id="<?= $task['swimlane_id'] ?>"
      data-position="<?= $task['position'] ?>"
      data-owner-id="<?= $task['owner_id'] ?>"
      data-category-id="<?= $task['category_id'] ?>"
+     data-priority="<?= $prio ?>"
      data-due-date="<?= $task['date_due'] ?>"
      data-task-url="<?= $this->url->href('TaskViewController', 'show', array('task_id' => $task['id'])) ?>">
 
     <div class="task-board-sort-handle" style="display: none;"><i class="fa fa-arrows-alt"></i></div>
+    <div class="prio-strip" aria-hidden="true"></div>
 
     <?php if ($this->board->isCollapsed($task['project_id'])): ?>
         <div class="task-board-collapsed">

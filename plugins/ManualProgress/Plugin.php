@@ -5,37 +5,38 @@ namespace Kanboard\Plugin\ManualProgress;
 use Kanboard\Core\Plugin\Base;
 use Kanboard\Core\Translator;
 
+/**
+ * UPDATED Manual Progress:
+ * - manual_progress  = self-reported (کارشناس)
+ * - accept_progress  = accepted by direct manager (مدیر مستقیم)
+ * - Progress BAR shows accept_progress if set, else manual_progress
+ * - Leaving Done NO LONGER clears progress / opens popup
+ * Replace entire plugins/ManualProgress/Plugin.php
+ */
 class Plugin extends Base
 {
     const META_PROGRESS = 'manual_progress';
-    const META_PROMPT   = 'needs_progress_prompt';
+    const META_ACCEPT   = 'accept_progress';
+    const META_PROMPT   = 'needs_progress_prompt'; // kept for compat, never set to 1 anymore
     const META_COLOR_BEFORE = 'color_before_done';
 
     public function initialize()
     {
-        // Board progress bar
-        $this->template->hook->attach('template:board:task:footer', 'ManualProgress:board/progress_bar');
-
-        // Task sidebar (detail page)
+        // Board progress is rendered once in app/Template/board/task_footer.php (accept+manual). Hook disabled to avoid double bar.
         $this->template->hook->attach('template:task:sidebar:information', 'ManualProgress:task/sidebar');
-
-        // Visible bar on task detail summary
         $this->template->hook->attach('template:task:details:first-column', 'ManualProgress:task/details_bar');
+        $this->template->hook->attach('template:task:details:first-column', 'ManualProgress:task/priority_chip');
 
-        // NOTE: Progress is NOT on create/edit task form.
-        // Putting manual_progress in that form makes Kanboard SQL-update tasks.manual_progress (column does not exist).
-        // Use sidebar Save or board prompt only.
-
-        // Assets
         $this->hook->on('template:layout:css', array('template' => 'plugins/ManualProgress/Assets/css/progress.css'));
+        // Priority spectrum (board cards + detail chip)
+        $this->hook->on('template:layout:css', array('template' => 'plugins/ManualProgress/Assets/css/priority_spectrum.css'));
         $this->hook->on('template:layout:js', array('template' => 'plugins/ManualProgress/Assets/js/progress.js'));
 
-        // Routes
         $this->route->addRoute('/manual-progress/save/:task_id', 'ManualProgressController', 'save', 'ManualProgress');
+        $this->route->addRoute('/manual-progress/accept/:task_id', 'ManualProgressController', 'saveAccept', 'ManualProgress');
         $this->route->addRoute('/manual-progress/prompt/:task_id', 'ManualProgressController', 'prompt', 'ManualProgress');
         $this->route->addRoute('/manual-progress/check/:task_id', 'ManualProgressController', 'check', 'ManualProgress');
 
-        // Events
         $events = array('task.move.column', 'task.close', 'task.open');
         foreach ($events as $eventName) {
             $this->container['dispatcher']->addListener($eventName, function ($event) use ($eventName) {
@@ -43,7 +44,6 @@ class Plugin extends Base
             });
         }
 
-        // Persist progress to METADATA when task form is saved
         $this->container['dispatcher']->addListener('task.create', function ($event) {
             $this->persistFromRequest($event);
         });
@@ -51,15 +51,12 @@ class Plugin extends Base
             $this->persistFromRequest($event);
         });
 
-        // CRITICAL: strip manual_progress from task row values so SQL does not
-        // try to write a non-existent tasks.manual_progress column.
         $strip = function (array &$values, array &$errors = array()) {
-            unset($values['manual_progress']);
+            unset($values['manual_progress'], $values['accept_progress']);
         };
         $this->hook->on('controller:task-modification:form:after-validation', $strip);
         $this->hook->on('controller:task-creation:form:after-validation', $strip);
         $this->hook->on('controller:task:form:after-validation', $strip);
-        // Some Kanboard versions / validators expose these:
         $this->hook->on('model:task:modification:form:after-validation', $strip);
         $this->hook->on('model:task:creation:form:after-validation', $strip);
     }
@@ -85,12 +82,13 @@ class Plugin extends Base
         if ($eventName === 'task.close') {
             $this->rememberColorBeforeDone($task);
             $this->setProgress($taskId, 100);
+            $this->setAccept($taskId, 100);
             $this->clearPrompt($taskId);
             return;
         }
 
         if ($eventName === 'task.open') {
-            $this->requestProgressPrompt($taskId);
+            // NO prompt, NO clear progress — only restore color
             $this->restoreColorAfterLeaveDone($taskId);
             return;
         }
@@ -107,36 +105,30 @@ class Plugin extends Base
             }
             $srcCol = $srcColumnId ? $this->columnModel->getById($srcColumnId) : null;
 
-            // Entering Done → 100% and remember color BEFORE auto-action paints green
             if ($this->isDoneColumn($column, $task)) {
-                // Prefer color from event payload if still pre-green
                 if (!empty($values['color_id'])) {
                     $this->writeMeta($taskId, self::META_COLOR_BEFORE, (string) $values['color_id']);
                 } else {
                     $this->rememberColorBeforeDone($task);
                 }
                 $this->setProgress($taskId, 100);
+                $this->setAccept($taskId, 100);
                 $this->clearPrompt($taskId);
                 return;
             }
 
-            // Leaving Done → restore previous color + ask for %
-            $current = $this->taskMetadataModel->get($taskId, self::META_PROGRESS, null);
-            if ($this->isDoneColumn($srcCol, null) || (string) $current === '100') {
+            // Leaving Done → restore color ONLY (no prompt, keep progress values)
+            if ($this->isDoneColumn($srcCol, null)) {
                 $this->restoreColorAfterLeaveDone($taskId);
-                $this->requestProgressPrompt($taskId);
+                // intentionally NOT calling requestProgressPrompt
             }
         }
     }
 
-    /**
-     * Save current card color so we can restore it when leaving Done.
-     */
     protected function rememberColorBeforeDone(array $task)
     {
         $taskId = (int) $task['id'];
         $color = isset($task['color_id']) ? (string) $task['color_id'] : '';
-        // Do not overwrite a good previous color with green if already green
         if ($color === '' || $color === 'green') {
             $existing = $this->taskMetadataModel->get($taskId, self::META_COLOR_BEFORE, null);
             if ($existing !== null && $existing !== '' && $existing !== 'green') {
@@ -149,15 +141,11 @@ class Plugin extends Base
         $this->writeMeta($taskId, self::META_COLOR_BEFORE, $color);
     }
 
-    /**
-     * Restore color_id stored before Done (fixes stuck green after leaving Done).
-     */
     protected function restoreColorAfterLeaveDone($taskId)
     {
         $taskId = (int) $taskId;
         $prev = $this->taskMetadataModel->get($taskId, self::META_COLOR_BEFORE, null);
         if ($prev === null || $prev === '' || $prev === 'green') {
-            // Fallback: yellow is common default — better than stuck green
             $prev = 'yellow';
         }
         try {
@@ -165,10 +153,10 @@ class Plugin extends Base
                 'id' => $taskId,
                 'color_id' => $prev,
             ));
-        } catch (Exception $e) {
+        } catch (\Exception $e) {
             try {
                 $this->db->table('tasks')->eq('id', $taskId)->update(array('color_id' => $prev));
-            } catch (Exception $e2) {
+            } catch (\Exception $e2) {
             }
         }
     }
@@ -187,16 +175,15 @@ class Plugin extends Base
         }
 
         $values = $this->request->getValues();
-        if (!isset($values['manual_progress']) && !array_key_exists('manual_progress', $values)) {
-            return;
+        if (isset($values['manual_progress']) && $values['manual_progress'] !== '' && $values['manual_progress'] !== null) {
+            $pct = max(0, min(100, (int) $values['manual_progress']));
+            $this->setProgress($taskId, $pct);
+            $this->clearPrompt($taskId);
         }
-        $raw = $values['manual_progress'];
-        if ($raw === '' || $raw === null) {
-            return;
+        if (isset($values['accept_progress']) && $values['accept_progress'] !== '' && $values['accept_progress'] !== null) {
+            $pct = max(0, min(100, (int) $values['accept_progress']));
+            $this->setAccept($taskId, $pct);
         }
-        $pct = max(0, min(100, (int) $raw));
-        $this->setProgress($taskId, $pct);
-        $this->clearPrompt($taskId);
     }
 
     protected function isDoneColumn($column, $task)
@@ -219,17 +206,19 @@ class Plugin extends Base
 
     protected function setProgress($taskId, $pct)
     {
-        $pct = (string) max(0, min(100, (int) $pct));
-        $this->writeMeta($taskId, self::META_PROGRESS, $pct);
+        $this->writeMeta($taskId, self::META_PROGRESS, (string) max(0, min(100, (int) $pct)));
+    }
+
+    protected function setAccept($taskId, $pct)
+    {
+        $this->writeMeta($taskId, self::META_ACCEPT, (string) max(0, min(100, (int) $pct)));
     }
 
     protected function writeMeta($taskId, $name, $value)
     {
-        // Preferred API
         try {
             $this->taskMetadataModel->save($taskId, array($name => $value));
-        } catch (Exception $e) {
-            // continue to fallback
+        } catch (\Exception $e) {
         }
 
         $read = $this->taskMetadataModel->get($taskId, $name, null);
@@ -237,7 +226,6 @@ class Plugin extends Base
             return;
         }
 
-        // Fallback: direct metadata table write (Kanboard standard table)
         try {
             $this->db->table('task_has_metadata')
                 ->eq('task_id', $taskId)
@@ -248,20 +236,29 @@ class Plugin extends Base
                 'name'    => $name,
                 'value'   => $value,
             ));
-        } catch (Exception $e) {
-            // last resort: ignore
+        } catch (\Exception $e) {
         }
-    }
-
-    protected function requestProgressPrompt($taskId)
-    {
-        $this->writeMeta($taskId, self::META_PROMPT, '1');
-        $this->writeMeta($taskId, self::META_PROGRESS, '');
     }
 
     protected function clearPrompt($taskId)
     {
         $this->writeMeta($taskId, self::META_PROMPT, '0');
+    }
+
+    /**
+     * Display value for progress bar: prefer accept_progress.
+     */
+    public static function displayProgress($taskMetadataModel, $taskId)
+    {
+        $accept = $taskMetadataModel->get($taskId, self::META_ACCEPT, null);
+        if ($accept !== null && $accept !== '') {
+            return (int) $accept;
+        }
+        $manual = $taskMetadataModel->get($taskId, self::META_PROGRESS, null);
+        if ($manual !== null && $manual !== '') {
+            return (int) $manual;
+        }
+        return null;
     }
 
     public function onStartup()
@@ -283,7 +280,7 @@ class Plugin extends Base
 
     public function getPluginDescription()
     {
-        return 'Manual task progress percentage (self-reported). Done column = 100%. Leaving Done asks for a new percentage. Green progress bar only.';
+        return 'Self-reported + Accept progress. Bar uses Accept when set. No prompt on leaving Done.';
     }
 
     public function getPluginAuthor()
@@ -293,7 +290,7 @@ class Plugin extends Base
 
     public function getPluginVersion()
     {
-        return '1.0.0';
+        return '1.1.0';
     }
 
     public function getPluginHomepage()

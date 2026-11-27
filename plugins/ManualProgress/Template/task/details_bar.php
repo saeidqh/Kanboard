@@ -1,31 +1,24 @@
 <?php
 $taskId = (int) $task['id'];
-$raw = $this->task->taskMetadataModel->get($taskId, 'manual_progress', null);
-$needs = $this->task->taskMetadataModel->get($taskId, 'needs_progress_prompt', '0');
-$hasValue = ($raw !== null && $raw !== '');
-$pct = $hasValue ? max(0, min(100, (float) $raw)) : 0;
-$needsPrompt = ((string) $needs === '1');
+$rawAccept = $this->task->taskMetadataModel->get($taskId, 'accept_progress', null);
+$rawManual = $this->task->taskMetadataModel->get($taskId, 'manual_progress', null);
+$displayRaw = ($rawAccept !== null && $rawAccept !== '') ? $rawAccept : $rawManual;
+$hasValue = ($displayRaw !== null && $displayRaw !== '');
+$pct = $hasValue ? max(0, min(100, (float) $displayRaw)) : 0;
+$source = ($rawAccept !== null && $rawAccept !== '') ? 'accept' : 'manual';
 ?>
-<li class="mp-details-bar-item">
+<li>
     <strong><?= t('Progress') ?></strong>
-    <span class="metadata">
-        <div class="mp-bar-wrap<?= $needsPrompt ? ' mp-needs-prompt' : '' ?>"
-             data-task-id="<?= $taskId ?>"
-             data-project-id="<?= (int) $task['project_id'] ?>"
-             data-progress="<?= $hasValue ? (int) $pct : '' ?>"
-             style="min-width:160px; margin-top:4px;">
-            <div class="mp-bar-track">
-                <div class="mp-bar-fill" style="width: <?= $hasValue ? $pct : 0 ?>%;"></div>
-            </div>
-            <div class="mp-bar-label">
-                <?php if ($needsPrompt): ?>
-                    <span class="mp-bar-ask"><?= t('Set percent') ?></span>
-                <?php elseif ($hasValue): ?>
-                    <span><?= (int) $pct ?>%</span>
-                <?php else: ?>
-                    <span class="mp-bar-empty">0%</span>
-                <?php endif ?>
-            </div>
-        </div>
+    <span class="mp-detail-pct">
+        <?= $hasValue ? ((int) $pct) . '%' : '—' ?>
+        <?php if ($hasValue): ?>
+            <small>(<?= $source === 'accept' ? t('Accepted') : t('Self') ?>)</small>
+        <?php endif ?>
     </span>
+    <?php if ($rawManual !== null && $rawManual !== ''): ?>
+        <div class="mp-detail-sub"><?= t('Self-reported') ?>: <?= (int) $rawManual ?>%</div>
+    <?php endif ?>
+    <?php if ($rawAccept !== null && $rawAccept !== ''): ?>
+        <div class="mp-detail-sub"><?= t('Accept progress') ?>: <?= (int) $rawAccept ?>%</div>
+    <?php endif ?>
 </li>
