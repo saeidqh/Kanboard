@@ -8,43 +8,44 @@ use Kanboard\Core\Filter\FormatterInterface;
 /**
  * Task Gantt Formatter
  *
- * @package formatter
- * @author  Frederic Guillot
+ * Progress from task metadata "accept_progress".
+ * Empty / missing → 0%. Bar color forced to green.
  */
 class TaskGanttFormatter extends BaseFormatter implements FormatterInterface
 {
-    /**
-     * Local cache for project columns
-     *
-     * @access private
-     * @var array
-     */
     private $columns = array();
+    private $acceptProgressMap = array();
 
-    /**
-     * Apply formatter
-     *
-     * @access public
-     * @return array
-     */
     public function format()
     {
-        $bars = array();
+        $tasks = $this->query->findAll();
+        $this->acceptProgressMap = $this->loadAcceptProgress(array_column($tasks, 'id'));
 
-        foreach ($this->query->findAll() as $task) {
+        $bars = array();
+        foreach ($tasks as $task) {
             $bars[] = $this->formatTask($task);
         }
-
         return $bars;
     }
 
-    /**
-     * Format a single task
-     *
-     * @access private
-     * @param  array  $task
-     * @return array
-     */
+    private function loadAcceptProgress(array $taskIds)
+    {
+        $map = array();
+        if (empty($taskIds)) {
+            return $map;
+        }
+
+        $rows = $this->db->table('task_has_metadata')
+            ->in('task_id', $taskIds)
+            ->eq('name', 'accept_progress')
+            ->findAll();
+
+        foreach ($rows as $row) {
+            $map[(int) $row['task_id']] = $row['value'];
+        }
+        return $map;
+    }
+
     private function formatTask(array $task)
     {
         if (! isset($this->columns[$task['project_id']])) {
@@ -53,6 +54,22 @@ class TaskGanttFormatter extends BaseFormatter implements FormatterInterface
 
         $start = $task['date_started'] ?: time();
         $end = $task['date_due'] ?: $start;
+
+        $raw = isset($this->acceptProgressMap[(int) $task['id']])
+            ? $this->acceptProgressMap[(int) $task['id']]
+            : null;
+
+        if ($raw === null || $raw === '') {
+            $progressValue = 0;
+        } else {
+            $progressValue = max(0, min(100, (int) $raw));
+        }
+        $progress = $progressValue . '%';
+
+        $greenColor = array(
+            'background' => '#c8e6c9',
+            'border'     => '#2e7d32',
+        );
 
         return array(
             'type' => 'task',
@@ -70,9 +87,12 @@ class TaskGanttFormatter extends BaseFormatter implements FormatterInterface
             ),
             'column_title' => $task['column_name'],
             'assignee' => $task['assignee_name'] ?: $task['assignee_username'],
-            'progress' => $this->taskModel->getProgress($task, $this->columns[$task['project_id']]).'%',
-            'link' => $this->helper->url->href('TaskViewController', 'show', array('project_id' => $task['project_id'], 'task_id' => $task['id'])),
-            'color' => $this->colorModel->getColorProperties($task['color_id']),
+            'progress' => $progress,
+            'link' => $this->helper->url->href('TaskViewController', 'show', array(
+                'project_id' => $task['project_id'],
+                'task_id' => $task['id'],
+            )),
+            'color' => $greenColor,
             'not_defined' => empty($task['date_due']) || empty($task['date_started']),
             'date_started_not_defined' => empty($task['date_started']),
             'date_due_not_defined' => empty($task['date_due']),

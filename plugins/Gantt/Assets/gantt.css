@@ -134,3 +134,21 @@ div.ganttview-progress-bar {
     bottom: 0;
     opacity: 0.4;
 }
+
+/* Fast grid layer (CSS background instead of per-cell divs) */
+div.ganttview-grid-fast {
+    position: absolute;
+    top: 41px;
+    left: 0;
+    pointer-events: none;
+    z-index: 0;
+}
+
+div.ganttview-slide-container {
+    position: relative;
+}
+
+div.ganttview-blocks {
+    position: relative;
+    z-index: 1;
+}

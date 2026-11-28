@@ -14,7 +14,7 @@ class Plugin extends Base
     {
         $this->route->addRoute('gantt/:project_id', 'TaskGanttController', 'show', 'plugin');
         $this->route->addRoute('gantt/:project_id/sort/:sorting', 'TaskGanttController', 'show', 'plugin');
-        
+
         $this->projectAccessMap->add('ProjectGanttController', 'save', Role::PROJECT_MANAGER);
         $this->projectAccessMap->add('TaskGanttController', 'save', Role::PROJECT_MEMBER);
 
@@ -48,17 +48,17 @@ class Plugin extends Base
 
     public function getPluginDescription()
     {
-        return t('Gantt charts for Kanboard');
+        return t('Gantt charts for Kanboard (accept_progress + fast render)');
     }
 
     public function getPluginAuthor()
     {
-        return 'Frédéric Guillot';
+        return 'Frédéric Guillot / Ahvaz005';
     }
 
     public function getPluginVersion()
     {
-        return '1.0.6';
+        return '1.1.0';
     }
 
     public function getPluginHomepage()
