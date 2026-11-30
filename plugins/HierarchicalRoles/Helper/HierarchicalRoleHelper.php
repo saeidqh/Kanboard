@@ -259,42 +259,42 @@ class HierarchicalRoleHelper extends Base
      * This method keeps creator/owner and, when possible, participants.
      */
     public function applyBoardVisibilityToQuery($query, $projectId = null)
-    {
-        if ($this->userSession->isAdmin()) {
-            return;
-        }
-
-        $userId = (int) $this->userSession->getId();
-        $table = \Kanboard\Model\TaskModel::TABLE;
-        if ($userId <= 0) {
-            $query->eq($table . '.id', -1);
-            return;
-        }
-
-        // Virtual users still use participant+creator+owner filter (they see what they touch),
-        // NOT the entire project board — that remains admin-only.
-        // They CAN assign/forward to anyone; visibility is still scoped to involvement.
-
-        $participantIds = array();
-        try {
-            if ($this->db->getConnection()->query("SHOW TABLES LIKE 'plugin_task_participants'")->fetch()) {
-                $participantIds = $this->db->table('plugin_task_participants')
-                    ->eq('user_id', $userId)
-                    ->findAllByColumn('task_id');
-            }
-        } catch (\Exception $e) {
-            $participantIds = array();
-        }
-
-        $query->beginOr();
-        $query->eq($table . '.creator_id', $userId);
-        $query->eq($table . '.owner_id', $userId);
-        if (!empty($participantIds)) {
-            $query->in($table . '.id', $participantIds);
-        }
-        $query->closeOr();
+{
+    if ($this->userSession->isAdmin()) {
+        return;
     }
 
+    $userId = (int) $this->userSession->getId();
+    $table = \Kanboard\Model\TaskModel::TABLE;
+    if ($userId <= 0) {
+        $query->eq($table . '.id', -1);
+        return;
+    }
+
+    // ★ Virtual → بدون محدودیت، مثل Admin همه تسک‌ها را ببیند
+    if ($projectId && $this->isVirtualUser($projectId, $userId)) {
+        return;
+    }
+
+    $participantIds = array();
+    try {
+        if ($this->db->getConnection()->query("SHOW TABLES LIKE 'plugin_task_participants'")->fetch()) {
+            $participantIds = $this->db->table('plugin_task_participants')
+                ->eq('user_id', $userId)
+                ->findAllByColumn('task_id');
+        }
+    } catch (\Exception $e) {
+        $participantIds = array();
+    }
+
+    $query->beginOr();
+    $query->eq($table . '.creator_id', $userId);
+    $query->eq($table . '.owner_id', $userId);
+    if (!empty($participantIds)) {
+        $query->in($table . '.id', $participantIds);
+    }
+    $query->closeOr();
+}
     public function hasPermission($projectId, $code)
     {
         if ($this->userSession->isAdmin()) {
