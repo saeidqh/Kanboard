@@ -1,0 +1,89 @@
+.resource-loading-filters.panel {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin-bottom: 16px;
+}
+
+.resource-loading-filters .form-columns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px 24px;
+    align-items: flex-start;
+}
+
+.resource-loading-filters .form-column {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.resource-loading-filters label {
+    font-weight: 600;
+    font-size: 0.9em;
+    color: #334155;
+}
+
+.resource-loading-filters select[multiple] {
+    min-height: 120px;
+}
+
+.resource-loading-filters .checkbox-label {
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+}
+
+.jalali-hint {
+    font-size: 0.8em;
+    color: #64748b;
+    margin-top: 2px;
+    direction: rtl;
+}
+
+.resource-loading-chart-wrapper.panel {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 16px;
+}
+
+.resource-loading-chart-wrapper canvas {
+    max-height: 420px;
+}
+
+.overload-hint {
+    margin-top: 8px;
+    font-size: 0.85em;
+    color: #dc2626;
+    direction: rtl;
+}
+
+.resource-loading-summary.panel {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 16px;
+}
+
+.resource-loading-summary table {
+    width: 100%;
+}
+
+.resource-loading-summary tr.overload-row {
+    background: #fef2f2;
+    color: #991b1b;
+    font-weight: 600;
+}
+
+.resource-loading-summary tr.overload-row td {
+    border-color: #fecaca;
+}
+
+#resource-loading-status {
+    min-height: 1.4em;
+}
