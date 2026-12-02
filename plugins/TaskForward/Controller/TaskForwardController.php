@@ -37,10 +37,32 @@ class TaskForwardController extends BaseController
             unset($targets[(int) $task['owner_id']]);
         }
 
+        // Role targets from HierarchicalRoles v4
+        // NOTE: isset($this->helper->xxx) is unreliable for Kanboard magic helpers
+        $roleTargets = array();
+        $hrAvailable = class_exists('\\Kanboard\\Plugin\\HierarchicalRoles\\Helper\\HierarchicalRoleHelper');
+        try {
+            $hrHelper = $this->helper->hierarchicalRoleHelper;
+            if ($hrHelper) {
+                $hrAvailable = true;
+                $roleTargets = $hrHelper->getAssignableRoleTargets($userId, (int) $task['project_id']);
+                if (empty($roleTargets)) {
+                    $roleTargets = $hrHelper->getAssignableRoleTargets($userId, null);
+                }
+            }
+        } catch (Exception $e) {
+            // keep hrAvailable true if class exists so UI still shows role fields
+            if (function_exists('error_log')) {
+                error_log('TaskForward HR helper: ' . $e->getMessage());
+            }
+        }
+
         $this->response->html($this->template->render('TaskForward:task/forward_form', array(
-            'task'    => $task,
-            'targets' => $targets,
-            'title'   => t('Forward task'),
+            'task'         => $task,
+            'targets'      => $targets,
+            'role_targets' => $roleTargets,
+            'hr_available' => $hrAvailable,
+            'title'        => t('Forward task'),
         )));
     }
 
@@ -61,17 +83,46 @@ class TaskForwardController extends BaseController
         }
 
         $toUserId = isset($values['to_user_id']) ? (int) $values['to_user_id'] : 0;
+        $ownerRoleId = isset($values['owner_role_id']) ? (int) $values['owner_role_id'] : 0;
         $note = isset($values['note']) ? trim($values['note']) : '';
 
-        if ($toUserId <= 0) {
-            $this->flash->failure(t('Please select a recipient.'));
+        // Allow to_user_id = 0 when assigning to a vacant role
+        if ($toUserId <= 0 && $ownerRoleId <= 0) {
+            $this->flash->failure(t('Please select a role or a recipient.'));
             return $this->redirectToTask($task);
         }
 
-        $targets = $this->getForwardTargets((int) $task['project_id'], $userId);
-        if (!isset($targets[$toUserId])) {
-            $this->flash->failure(t('Selected user is not allowed by organizational structure.'));
-            return $this->redirectToTask($task);
+        // Validate against role targets when HierarchicalRoles v4 is present
+        $roleOk = false;
+        if ($ownerRoleId > 0 && class_exists('\\Kanboard\\Plugin\\HierarchicalRoles\\Helper\\HierarchicalRoleHelper')) {
+            try {
+                $roleTargets = $this->helper->hierarchicalRoleHelper->getAssignableRoleTargets();
+                foreach ($roleTargets as $t) {
+                    if ((int)$t['role_id'] === $ownerRoleId) {
+                        $roleOk = true;
+                        // if user selected, must be in that role (or role vacant)
+                        if ($toUserId > 0 && !empty($t['users']) && !isset($t['users'][$toUserId])) {
+                            $roleOk = false;
+                        }
+                        break;
+                    }
+                }
+            } catch (\Exception $e) {
+                $roleOk = false;
+            }
+        }
+
+        if (!$roleOk) {
+            // fallback to classic user-target check
+            $targets = $this->getForwardTargets((int) $task['project_id'], $userId);
+            if ($toUserId > 0 && !isset($targets[$toUserId])) {
+                $this->flash->failure(t('Selected user is not allowed by organizational structure.'));
+                return $this->redirectToTask($task);
+            }
+            if ($toUserId <= 0) {
+                $this->flash->failure(t('Please select a recipient.'));
+                return $this->redirectToTask($task);
+            }
         }
 
         $projectId = (int) $task['project_id'];
@@ -87,11 +138,17 @@ class TaskForwardController extends BaseController
             $this->taskParticipantModel->add($task['id'], $projectId, (int) $task['creator_id'], 'creator', $now);
         }
 
-        // 3) Change owner (standard Kanboard assignee)
-        $this->taskModificationModel->update(array(
+        // 3) Change owner (user and/or role)
+        $update = array(
             'id'       => (int) $task['id'],
-            'owner_id' => $toUserId,
-        ));
+            'owner_id' => $toUserId > 0 ? $toUserId : 0,
+        );
+        // owner_role_id column (added by HierarchicalRoles v4 migration)
+        try {
+            $update['owner_role_id'] = $ownerRoleId > 0 ? $ownerRoleId : null;
+        } catch (\Exception $e) {
+        }
+        $this->taskModificationModel->update($update);
 
         // 4) Activity stream (native)
         $fromUser = $this->userModel->getById($userId);

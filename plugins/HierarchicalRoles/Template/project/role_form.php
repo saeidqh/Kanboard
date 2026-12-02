@@ -164,6 +164,22 @@
             </p>
         </div>
 
+        <div class="hr-virtual-box" style="background:#e8f5e9;border-color:#a5d6a7;margin-top:12px">
+            <label>
+                <input type="checkbox"
+                       name="is_canonical"
+                       value="1"
+                       <?= !empty($values['is_canonical']) ? 'checked' : '' ?>>
+                <?= t('Canonical / Holding role (نقش اصلی هلدینگ)') ?>
+            </label>
+            <p class="form-help" style="margin-top:6px">
+                <?= t('Mark roles that belong to the Holding company. Only people in these roles can see and assign to corresponding roles in MIS / KISH projects.') ?>
+            </p>
+            <?= $this->form->label(t('Related Holding Role ID'), 'related_role_id') ?>
+            <?= $this->form->number('related_role_id', $values, $errors, array('min="0"', 'placeholder="'.t('Role ID in Holding that this role mirrors').'"')) ?>
+            <p class="form-help"><?= t('For MIS/KISH roles: put the ID of the matching Holding role. Leave empty for Holding roles themselves.') ?></p>
+        </div>
+
         <div class="form-actions">
             <button type="submit" class="btn btn-blue"><?= t('Save role') ?></button>
             <?= t('or') ?>

@@ -66,18 +66,24 @@ class HierarchicalRoleModel extends Base
 
         $isVirtual = !empty($values['is_virtual']) ? 1 : 0;
         $canForward = !empty($values['can_forward']) ? 1 : 0;
+        $isCanonical = !empty($values['is_canonical']) ? 1 : 0;
+        $relatedRoleId = !empty($values['related_role_id']) ? (int) $values['related_role_id'] : null;
+        $isCanonical = !empty($values['is_canonical']) ? 1 : 0;
+        $relatedRoleId = !empty($values['related_role_id']) ? (int) $values['related_role_id'] : null;
 
         return $this->db->table(self::TABLE)->persist(array(
-            'project_id'  => (int) $values['project_id'],
-            'title'       => trim($values['title']),
-            'parent_id'   => $parentId,
-            'level'       => $level,
-            'description' => isset($values['description']) ? $values['description'] : null,
-            'position'    => isset($values['position']) ? (int) $values['position'] : 0,
-            'is_virtual'  => $isVirtual,
-            'can_forward' => $canForward,
-            'created_at'  => $now,
-            'updated_at'  => $now,
+            'project_id'      => (int) $values['project_id'],
+            'title'           => trim($values['title']),
+            'parent_id'       => $parentId,
+            'level'           => $level,
+            'description'     => isset($values['description']) ? $values['description'] : null,
+            'position'        => isset($values['position']) ? (int) $values['position'] : 0,
+            'is_virtual'      => $isVirtual,
+            'can_forward'     => $canForward,
+            'is_canonical'    => $isCanonical,
+            'related_role_id' => $relatedRoleId,
+            'created_at'      => $now,
+            'updated_at'      => $now,
         ));
     }
 
@@ -100,6 +106,8 @@ class HierarchicalRoleModel extends Base
 
         $isVirtual = !empty($values['is_virtual']) ? 1 : 0;
         $canForward = !empty($values['can_forward']) ? 1 : 0;
+        $isCanonical = !empty($values['is_canonical']) ? 1 : 0;
+        $relatedRoleId = !empty($values['related_role_id']) ? (int) $values['related_role_id'] : null;
 
         $result = $this->db->table(self::TABLE)->eq('id', $id)->update(array(
             'title'       => trim($values['title']),
@@ -107,8 +115,10 @@ class HierarchicalRoleModel extends Base
             'level'       => $level,
             'description' => isset($values['description']) ? $values['description'] : null,
             'position'    => isset($values['position']) ? (int) $values['position'] : 0,
-            'is_virtual'  => $isVirtual,
-            'can_forward' => $canForward,
+            'is_virtual'      => $isVirtual,
+            'can_forward'     => $canForward,
+            'is_canonical'    => $isCanonical,
+            'related_role_id' => $relatedRoleId,
             'updated_at'  => time(),
         ));
 

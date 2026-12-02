@@ -4,7 +4,7 @@ namespace Kanboard\Plugin\HierarchicalRoles\Schema;
 
 use PDO;
 
-const VERSION = 3;
+const VERSION = 4;
 
 function version_1(PDO $pdo)
 {
@@ -200,3 +200,55 @@ function version_3(PDO $pdo)
         ));
     }
 }
+
+function version_4(PDO $pdo)
+{
+    // Multi-role: drop restrictive unique if exists
+    try {
+        $pdo->exec("ALTER TABLE plugin_hierarchical_role_users DROP INDEX uniq_project_user");
+    } catch (Exception $e) {}
+    try {
+        $pdo->exec("ALTER TABLE plugin_hierarchical_role_users ADD UNIQUE KEY uniq_role_user_project (role_id, user_id, project_id)");
+    } catch (Exception $e) {}
+
+    // New columns on roles
+    $cols = array(
+        "ADD COLUMN is_virtual TINYINT(1) NOT NULL DEFAULT 0",
+        "ADD COLUMN can_forward TINYINT(1) NOT NULL DEFAULT 0",
+        "ADD COLUMN related_role_id INT NULL DEFAULT NULL",
+        "ADD COLUMN is_canonical TINYINT(1) NOT NULL DEFAULT 0",
+    );
+    foreach ($cols as $c) {
+        try { $pdo->exec("ALTER TABLE plugin_hierarchical_roles " . $c); } catch (Exception $e) {}
+    }
+    try { $pdo->exec("ALTER TABLE plugin_hierarchical_roles ADD INDEX idx_related_role (related_role_id)"); } catch (Exception $e) {}
+
+    // Context table
+    $pdo->exec("CREATE TABLE IF NOT EXISTS plugin_user_role_context (
+        id INT NOT NULL AUTO_INCREMENT,
+        user_id INT NOT NULL,
+        project_id INT NOT NULL,
+        role_id INT NOT NULL,
+        is_active TINYINT(1) NOT NULL DEFAULT 0,
+        last_used_at INT NOT NULL DEFAULT 0,
+        PRIMARY KEY (id),
+        UNIQUE KEY uniq_user_project_role (user_id, project_id, role_id),
+        KEY idx_user_active (user_id, is_active)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    // owner_role_id on tasks
+    try { $pdo->exec("ALTER TABLE tasks ADD COLUMN owner_role_id INT NULL DEFAULT NULL"); } catch (Exception $e) {}
+    try { $pdo->exec("ALTER TABLE tasks ADD INDEX idx_owner_role (owner_role_id)"); } catch (Exception $e) {}
+
+    // Mapping table
+    $pdo->exec("CREATE TABLE IF NOT EXISTS plugin_role_mappings (
+        id INT NOT NULL AUTO_INCREMENT,
+        holding_role_id INT NOT NULL,
+        project_role_id INT NOT NULL,
+        project_id INT NOT NULL,
+        created_at INT NOT NULL DEFAULT 0,
+        PRIMARY KEY (id),
+        UNIQUE KEY uniq_mapping (holding_role_id, project_role_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+}
+

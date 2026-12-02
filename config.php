@@ -19,7 +19,7 @@ define('DB_NAME', 'kanboard');
 define('DB_PORT', '3306');
 
 // خاموش کردن حالت دیباگ
-define('DEBUG', false);
+define('DEBUG', true);
 
 // مخفی کردن هشدارهای منسوخ شدن PHP در خروجی صفحه
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);

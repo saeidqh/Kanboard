@@ -331,4 +331,291 @@ class HierarchicalRoleHelper extends Base
         $roleUserModel = new HierarchicalRoleUserModel($this->container);
         return (int) $roleUserModel->getRoleIdForUser((int) $projectId, (int) $this->userSession->getId());
     }
+
+    // =========================================================================
+    // v4 – Multi-role / Cross-project / Vacant-role support
+    // =========================================================================
+
+    /**
+     * All roles the current (or given) user holds across every project.
+     * Returns list of:
+     *   [ 'role_id'=>.., 'project_id'=>.., 'title'=>.., 'project_name'=>.., 'level'=>.., 'is_virtual'=>.. ]
+     */
+    public function getUserRoleContexts($userId = null)
+    {
+        if ($userId === null) {
+            $userId = (int) $this->userSession->getId();
+        }
+        $userId = (int) $userId;
+        if ($userId <= 0) {
+            return array();
+        }
+
+        $roleUserModel = new HierarchicalRoleUserModel($this->container);
+        $roleModel = new HierarchicalRoleModel($this->container);
+        $assignments = $roleUserModel->getAllRolesForUser($userId);
+
+        $result = array();
+        foreach ($assignments as $a) {
+            $role = $roleModel->getById((int) $a['role_id']);
+            if (!$role) {
+                continue;
+            }
+            $project = $this->projectModel->getById((int) $a['project_id']);
+            $result[] = array(
+                'role_id'      => (int) $a['role_id'],
+                'project_id'   => (int) $a['project_id'],
+                'title'        => $role['title'],
+                'level'        => (int) $role['level'],
+                'is_virtual'   => !empty($role['is_virtual']),
+                'can_forward'  => !empty($role['can_forward']),
+                'project_name' => $project ? $project['name'] : ('#' . $a['project_id']),
+                'label'        => ($project ? $project['name'] : 'P' . $a['project_id']) . ' · ' . $role['title'],
+            );
+        }
+        return $result;
+    }
+
+    /**
+     * Subordinate roles that the user may assign / forward to.
+     * Includes:
+     *  - roles under any of the user's own roles (same project)
+     *  - roles linked via related_role_id / plugin_role_mappings (cross-project)
+     *  - vacant roles that still have descendants with people (so hierarchy stays usable)
+     *
+     * Return format (for dropdown):
+     *   key = "projectId:roleId"
+     *   value = array(
+     *     'project_id', 'role_id', 'title', 'project_name', 'is_vacant',
+     *     'users' => [userId => name, ...],   // empty if vacant
+     *     'label' => "Project · Role (vacant)" or "Project · Role (Ali, Sara)"
+     *   )
+     */
+    public function getAssignableRoleTargets($userId = null, $onlyFromProjectId = null)
+    {
+        if ($userId === null) {
+            $userId = (int) $this->userSession->getId();
+        }
+        $userId = (int) $userId;
+
+        if ($this->userSession->isAdmin()) {
+            return $this->buildAllRoleTargets($onlyFromProjectId);
+        }
+
+        $roleUserModel = new HierarchicalRoleUserModel($this->container);
+        $roleModel = new HierarchicalRoleModel($this->container);
+
+        $myContexts = $this->getUserRoleContexts($userId);
+        if (empty($myContexts)) {
+            return array();
+        }
+
+        $allowedRoleIds = array();          // role_ids the user can reach
+        $projectFilter  = array();
+
+        foreach ($myContexts as $ctx) {
+            if ($onlyFromProjectId && (int) $ctx['project_id'] !== (int) $onlyFromProjectId) {
+                continue;
+            }
+            $myRoleId = (int) $ctx['role_id'];
+            $projectId = (int) $ctx['project_id'];
+
+            // 1) Virtual role → can assign to ANY role in the same project (no hierarchy limit)
+            //    Also sees full board (handled elsewhere in visibility methods).
+            if (!empty($ctx['is_virtual'])) {
+                $allInProject = $roleModel->getAllByProject($projectId);
+                foreach ($allInProject as $r) {
+                    $allowedRoleIds[] = (int) $r['id'];
+                }
+                // still allow cross-project if also canonical (below)
+            } else {
+                // Non-virtual: STRICT hierarchy – only descendants (by parent_id)
+                // Vacant roles in the subtree are included
+                $desc = $roleModel->getDescendantIds($myRoleId);
+                $allowedRoleIds = array_merge($allowedRoleIds, $desc);
+            }
+
+            // 2) CROSS-PROJECT: only when my role is marked is_canonical = 1 (Holding)
+            $roleRow = $roleModel->getById($myRoleId);
+            $isHoldingRole = $roleRow && !empty($roleRow['is_canonical']);
+
+            if ($isHoldingRole) {
+                $related = $this->db->table(HierarchicalRoleModel::TABLE)
+                    ->eq('related_role_id', $myRoleId)
+                    ->findAll();
+                foreach ($related as $r) {
+                    $rid = (int) $r['id'];
+                    $allowedRoleIds[] = $rid;
+                    $allowedRoleIds = array_merge($allowedRoleIds, $roleModel->getDescendantIds($rid));
+                }
+
+                try {
+                    if ($this->db->getConnection()->query("SHOW TABLES LIKE 'plugin_role_mappings'")->fetch()) {
+                        $maps = $this->db->table('plugin_role_mappings')
+                            ->eq('holding_role_id', $myRoleId)
+                            ->findAll();
+                        foreach ($maps as $m) {
+                            $rid = (int) $m['project_role_id'];
+                            $allowedRoleIds[] = $rid;
+                            $allowedRoleIds = array_merge($allowedRoleIds, $roleModel->getDescendantIds($rid));
+                        }
+                    }
+                } catch (\Exception $e) {
+                }
+            }
+        }
+
+        $allowedRoleIds = array_values(array_unique(array_map('intval', $allowedRoleIds)));
+
+        // No fallback to "all roles in project" – empty means user has no subordinates
+
+        if (empty($allowedRoleIds)) {
+            return array();
+        }
+
+        return $this->formatRoleTargets($allowedRoleIds);
+    }
+
+    /**
+     * Build the final list used by Create / Edit / Forward forms.
+     */
+    protected function formatRoleTargets(array $roleIds)
+    {
+        $roleModel = new HierarchicalRoleModel($this->container);
+        $roleUserModel = new HierarchicalRoleUserModel($this->container);
+        $targets = array();
+
+        foreach ($roleIds as $roleId) {
+            $role = $roleModel->getById($roleId);
+            if (!$role) {
+                continue;
+            }
+            $projectId = (int) $role['project_id'];
+            $project = $this->projectModel->getById($projectId);
+            $projectName = $project ? $project['name'] : ('#' . $projectId);
+
+            $userIds = $roleUserModel->getUsersByRole($roleId);
+            $users = $this->formatUserList(array_map('intval', $userIds));
+            $isVacant = empty($users);
+
+            // Label = Project · Role only (NO person names here)
+            // Person names appear only in the Assignee dropdown after role selection
+            $key = $projectId . ':' . $roleId;
+            $label = $projectName . ' · ' . $role['title'];
+            if ($isVacant) {
+                $label .= ' ' . t('(vacant)');
+            }
+
+            $targets[$key] = array(
+                'project_id'   => $projectId,
+                'role_id'      => $roleId,
+                'title'        => $role['title'],
+                'project_name' => $projectName,
+                'is_vacant'    => $isVacant,
+                'users'        => $users,   // full list for JS / validation
+                'user_count'   => count($users),
+                'label'        => $label,
+            );
+        }
+
+        // Sort by project name then role title
+        uasort($targets, function ($a, $b) {
+            $c = strcmp($a['project_name'], $b['project_name']);
+            return $c !== 0 ? $c : strcmp($a['title'], $b['title']);
+        });
+
+        return $targets;
+    }
+
+    /**
+     * Admin / unrestricted: every role in the system (or one project)
+     */
+    protected function buildAllRoleTargets($onlyFromProjectId = null)
+    {
+        $q = $this->db->table(HierarchicalRoleModel::TABLE);
+        if ($onlyFromProjectId) {
+            $q->eq('project_id', (int) $onlyFromProjectId);
+        }
+        $roles = $q->asc('project_id')->asc('level')->asc('title')->findAll();
+        $ids = array_map(function ($r) { return (int) $r['id']; }, $roles);
+        return $this->formatRoleTargets($ids);
+    }
+
+    /**
+     * People that sit in a given role (for the assignee dropdown after role selection)
+     * Returns [userId => name]
+     */
+    public function getUsersInRole($roleId)
+    {
+        $roleUserModel = new HierarchicalRoleUserModel($this->container);
+        $userIds = $roleUserModel->getUsersByRole((int) $roleId);
+        return $this->formatUserList(array_map('intval', $userIds));
+    }
+
+    /**
+     * Active context of the current user (or null = "All")
+     * Stored in session for now; can later move to plugin_user_role_context table.
+     */
+    public function getActiveContext()
+    {
+        $ctx = $this->userSession->getAll();
+        if (!empty($ctx['hr_active_context'])) {
+            return $ctx['hr_active_context']; // ['mode'=>'all'|'role', 'project_id'=>, 'role_id'=>]
+        }
+        return array('mode' => 'all');
+    }
+
+    public function setActiveContext(array $context)
+    {
+        // Kanboard UserSession does not expose a generic set; we use a private key via session service if available
+        if (isset($this->container['sessionStorage'])) {
+            $this->container['sessionStorage']->hr_active_context = $context;
+        }
+    }
+
+    /**
+     * Board visibility when context = All:
+     * show tasks where user is owner OR participant OR owner_role is one of his roles
+     */
+    public function applyBoardVisibilityAllContexts($query)
+    {
+        if ($this->userSession->isAdmin()) {
+            return;
+        }
+        $userId = (int) $this->userSession->getId();
+        if ($userId <= 0) {
+            $query->eq(\Kanboard\Model\TaskModel::TABLE . '.id', -1);
+            return;
+        }
+
+        $contexts = $this->getUserRoleContexts($userId);
+        $myRoleIds = array_map(function ($c) { return (int) $c['role_id']; }, $contexts);
+
+        $participantIds = array();
+        try {
+            if ($this->db->getConnection()->query("SHOW TABLES LIKE 'plugin_task_participants'")->fetch()) {
+                $participantIds = $this->db->table('plugin_task_participants')
+                    ->eq('user_id', $userId)
+                    ->findAllByColumn('task_id');
+            }
+        } catch (\Exception $e) {
+        }
+
+        $table = \Kanboard\Model\TaskModel::TABLE;
+        $query->beginOr();
+        $query->eq($table . '.creator_id', $userId);
+        $query->eq($table . '.owner_id', $userId);
+        if (!empty($participantIds)) {
+            $query->in($table . '.id', $participantIds);
+        }
+        // tasks assigned to any of my roles
+        if (!empty($myRoleIds)) {
+            try {
+                $query->in($table . '.owner_role_id', $myRoleIds);
+            } catch (\Exception $e) {
+                // column may not exist yet
+            }
+        }
+        $query->closeOr();
+    }
 }

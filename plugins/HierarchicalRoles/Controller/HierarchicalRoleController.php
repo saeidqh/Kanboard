@@ -394,4 +394,71 @@ class HierarchicalRoleController extends BaseController
         )));
     }
 
+
+    /**
+     * AJAX: users sitting in a role
+     * GET role_id=123  →  { users: [{id,name}], vacant: bool }
+     */
+    public function usersInRole()
+    {
+        // Read-only JSON endpoint – no CSRF required for GET
+        $this->response->withHeader('Content-Type', 'application/json; charset=utf-8');
+        $roleId = $this->request->getIntegerParam('role_id');
+        if ($roleId <= 0) {
+            return $this->response->json(array('users' => array(), 'vacant' => true));
+        }
+
+        $helper = $this->helper->hierarchicalRoleHelper;
+        $usersMap = $helper->getUsersInRole($roleId);
+        $users = array();
+        foreach ($usersMap as $id => $name) {
+            $users[] = array('id' => (int) $id, 'name' => $name);
+        }
+        return $this->response->json(array(
+            'users'  => $users,
+            'vacant' => empty($users),
+        ));
+    }
+
+    /**
+     * Set active role context (All or specific Role+Project)
+     */
+    public function setContext()
+    {
+        $this->checkCSRFParam();
+        $values = $this->request->getValues();
+        $raw = isset($values['hr_context']) ? trim($values['hr_context']) : 'all';
+        $redirect = isset($values['redirect']) ? $values['redirect'] : $this->helper->url->to('DashboardController', 'show');
+
+        if ($raw === 'all' || $raw === '') {
+            $ctx = array('mode' => 'all');
+        } else {
+            $parts = explode(':', $raw);
+            if (count($parts) === 2) {
+                $ctx = array(
+                    'mode'       => 'role',
+                    'project_id' => (int) $parts[0],
+                    'role_id'    => (int) $parts[1],
+                );
+            } else {
+                $ctx = array('mode' => 'all');
+            }
+        }
+
+        // persist in session
+        if (isset($this->container['sessionStorage'])) {
+            $this->container['sessionStorage']->hr_active_context = $ctx;
+        }
+        // also store via helper if available
+        try {
+            $this->helper->hierarchicalRoleHelper->setActiveContext($ctx);
+        } catch (\Exception $e) {
+        }
+
+        // safe redirect
+        if (strpos($redirect, 'http') === 0 || strpos($redirect, '//') === 0) {
+            $redirect = $this->helper->url->to('DashboardController', 'show');
+        }
+        $this->response->redirect($redirect);
+    }
 }
