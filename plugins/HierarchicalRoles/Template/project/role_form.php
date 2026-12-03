@@ -170,7 +170,7 @@
                        name="is_canonical"
                        value="1"
                        <?= !empty($values['is_canonical']) ? 'checked' : '' ?>>
-                <?= t('Canonical / Holding role (نقش اصلی هلدینگ)') ?>
+                <?= t('Canonical / Holding role') ?>
             </label>
             <p class="form-help" style="margin-top:6px">
                 <?= t('Mark roles that belong to the Holding company. Only people in these roles can see and assign to corresponding roles in MIS / KISH projects.') ?>

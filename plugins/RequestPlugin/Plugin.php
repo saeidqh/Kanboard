@@ -9,12 +9,14 @@ class Plugin extends Base
 {
     public function initialize()
     {
-        // Routes
+        $this->helper->register('requestHelper', '\Kanboard\Plugin\RequestPlugin\Helper\RequestHelper');
+
         $this->route->addRoute('/requests', 'RequestController', 'index', 'RequestPlugin');
         $this->route->addRoute('/requests/inbox', 'RequestController', 'inbox', 'RequestPlugin');
         $this->route->addRoute('/requests/sent', 'RequestController', 'sent', 'RequestPlugin');
         $this->route->addRoute('/requests/all', 'RequestController', 'all', 'RequestPlugin');
         $this->route->addRoute('/requests/create', 'RequestController', 'create', 'RequestPlugin');
+        $this->route->addRoute('/requests/create-from-task/:task_id', 'RequestController', 'createFromTask', 'RequestPlugin');
         $this->route->addRoute('/requests/save', 'RequestController', 'save', 'RequestPlugin');
         $this->route->addRoute('/requests/show/:request_id', 'RequestController', 'show', 'RequestPlugin');
         $this->route->addRoute('/requests/accept/:request_id', 'RequestController', 'accept', 'RequestPlugin');
@@ -25,15 +27,18 @@ class Plugin extends Base
         $this->route->addRoute('/requests/users/:project_id', 'RequestController', 'users', 'RequestPlugin');
         $this->route->addRoute('/requests/complete/:request_id', 'RequestController', 'complete', 'RequestPlugin');
 
-        // Sidebar menu
         $this->template->hook->attach('template:project-list:menu:after', 'RequestPlugin:layout/menu');
         $this->template->hook->attach('template:dashboard:sidebar', 'RequestPlugin:layout/menu');
         $this->template->hook->attach('template:layout:main-menu', 'RequestPlugin:layout/menu');
-
-        // Header quick button
         $this->template->hook->attach('template:header:dropdown', 'RequestPlugin:layout/header_dropdown');
 
-        // CSS / JS
+        // Button next to Forward on task
+        $this->template->hook->attach('template:task:sidebar:actions', 'RequestPlugin:task/sidebar_request');
+
+        // Request links on task detail (like external links)
+        $this->template->hook->attach('template:task:details:bottom', 'RequestPlugin:task/request_links');
+        $this->template->hook->attach('template:task:show:bottom', 'RequestPlugin:task/request_links');
+
         $this->hook->on('template:layout:css', array('template' => 'plugins/RequestPlugin/Assets/css/request.css'));
         $this->hook->on('template:layout:js', array('template' => 'plugins/RequestPlugin/Assets/js/request.js'));
     }
@@ -54,7 +59,6 @@ class Plugin extends Base
         );
     }
 
-
     public function getApplicationAccess()
     {
         return array(
@@ -69,7 +73,7 @@ class Plugin extends Base
 
     public function getPluginDescription()
     {
-        return 'Request module: send requests to anyone in any project, inbox/sent/all, forward, convert to task';
+        return 'Requests with reverse org hierarchy: children request to parents; link requests from tasks';
     }
 
     public function getPluginAuthor()
@@ -79,7 +83,7 @@ class Plugin extends Base
 
     public function getPluginVersion()
     {
-        return '1.0.0';
+        return '1.1.0';
     }
 
     public function getCompatibleVersion()

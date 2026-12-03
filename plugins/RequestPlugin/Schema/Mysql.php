@@ -2,7 +2,7 @@
 
 namespace Kanboard\Plugin\RequestPlugin\Schema;
 
-const VERSION = 1;
+const VERSION = 2;
 
 function version_1($pdo)
 {
@@ -66,4 +66,23 @@ function version_1($pdo)
             KEY idx_request (request_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     ");
+}
+
+function version_2($pdo)
+{
+    // Task that originated the request (one task -> many requests)
+    try {
+        $pdo->exec("ALTER TABLE requests ADD COLUMN source_task_id INT NULL DEFAULT NULL AFTER linked_task_id");
+    } catch (Exception $e) {}
+    try {
+        $pdo->exec("ALTER TABLE requests ADD INDEX idx_source_task (source_task_id)");
+    } catch (Exception $e) {}
+
+    // Org role the request is addressed to
+    try {
+        $pdo->exec("ALTER TABLE requests ADD COLUMN owner_role_id INT NULL DEFAULT NULL AFTER assignee_id");
+    } catch (Exception $e) {}
+    try {
+        $pdo->exec("ALTER TABLE requests ADD INDEX idx_owner_role (owner_role_id)");
+    } catch (Exception $e) {}
 }

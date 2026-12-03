@@ -14,6 +14,9 @@ class Plugin extends Base
         // Register helper
         $this->helper->register('hierarchicalRoleHelper', '\Kanboard\Plugin\HierarchicalRoles\Helper\HierarchicalRoleHelper');
 
+        // Replace core Task helper so Assignee field = Role + Person (no duplicate core field)
+        $this->helper->register('task', '\Kanboard\Plugin\HierarchicalRoles\Helper\HierarchicalTaskHelper');
+
         // Assets (both hook styles for compatibility)
         $this->hook->on('template:layout:css', array('template' => 'plugins/HierarchicalRoles/Asset/css/hr_context.css'));
         $this->hook->on('template:layout:js', array('template' => 'plugins/HierarchicalRoles/Asset/js/role_context.js'));
@@ -78,28 +81,23 @@ class Plugin extends Base
         $this->template->hook->attach('template:project:sidebar', 'HierarchicalRoles:project/sidebar');
 
         // Task create / edit: Role + Person assignee
-        $this->template->hook->attach('template:task:form:first-column', 'HierarchicalRoles:task/form_role_assignee');
+        // Assignee is replaced via HierarchicalTaskHelper::renderAssigneeField (not a form hook)
 
-        // Persist owner_role_id from form (create + update)
-        $this->hook->on('model:task:creation:prepare', function (array &$values) {
+        // Persist owner_role_id only – never write owner_role_key (not a DB column)
+        $stripRoleKey = function (array &$values) {
+            unset($values['owner_role_key'], $values['hr_role_key'], $values['hr_owner_role_key']);
             if (isset($_POST['owner_role_id']) && $_POST['owner_role_id'] !== '') {
                 $values['owner_role_id'] = (int) $_POST['owner_role_id'];
-            } elseif (isset($_POST['owner_role_key']) && strpos($_POST['owner_role_key'], ':') !== false) {
+            } elseif (!empty($_POST['owner_role_key']) && strpos($_POST['owner_role_key'], ':') !== false) {
                 $parts = explode(':', $_POST['owner_role_key']);
                 $values['owner_role_id'] = (int) $parts[1];
             }
-            if (isset($_POST['owner_id'])) {
-                $values['owner_id'] = (int) $_POST['owner_id'];
+            if (array_key_exists('owner_role_id', $values) && $values['owner_role_id'] === '') {
+                $values['owner_role_id'] = null;
             }
-        });
-        $this->hook->on('model:task:modification:prepare', function (array &$values) {
-            if (isset($_POST['owner_role_id']) && $_POST['owner_role_id'] !== '') {
-                $values['owner_role_id'] = (int) $_POST['owner_role_id'];
-            } elseif (isset($_POST['owner_role_key']) && strpos($_POST['owner_role_key'], ':') !== false) {
-                $parts = explode(':', $_POST['owner_role_key']);
-                $values['owner_role_id'] = (int) $parts[1];
-            }
-        });
+        };
+        $this->hook->on('model:task:creation:prepare', $stripRoleKey);
+        $this->hook->on('model:task:modification:prepare', $stripRoleKey);
 
 
     }

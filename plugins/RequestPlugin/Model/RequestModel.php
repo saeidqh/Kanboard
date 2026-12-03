@@ -82,12 +82,14 @@ class RequestModel extends Base
             'description' => isset($values['description']) ? $values['description'] : '',
             'requester_id' => $userId,
             'assignee_id' => (int) $values['assignee_id'],
+            'owner_role_id' => !empty($values['owner_role_id']) ? (int) $values['owner_role_id'] : null,
             'project_id' => (int) $values['project_id'],
             'category' => isset($values['category']) ? $values['category'] : 'general',
             'priority' => isset($values['priority']) ? (int) $values['priority'] : 2,
             'status' => self::STATUS_SUBMITTED,
             'due_date' => !empty($values['due_date']) ? $values['due_date'] : null,
             'needed_by' => !empty($values['needed_by']) ? $values['needed_by'] : null,
+            'source_task_id' => !empty($values['source_task_id']) ? (int) $values['source_task_id'] : null,
             'current_holder_id' => (int) $values['assignee_id'],
             'created_at' => $now,
             'updated_at' => $now,
@@ -362,4 +364,16 @@ class RequestModel extends Base
 
         return $rows;
     }
+
+    /**
+     * All requests created from a given task
+     */
+    public function getBySourceTask($taskId)
+    {
+        return $this->db->table(self::TABLE)
+            ->eq('source_task_id', (int) $taskId)
+            ->desc('created_at')
+            ->findAll();
+    }
+
 }

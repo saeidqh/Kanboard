@@ -51,21 +51,67 @@ class RequestController extends BaseController
     public function create()
     {
         $projects = $this->getProjectsForCurrentUser();
+        $sourceTaskId = $this->request->getIntegerParam('task_id', 0);
+        $projectId = $this->request->getIntegerParam('project_id', 0);
+        $values = array();
+        if ($sourceTaskId) {
+            $values['source_task_id'] = $sourceTaskId;
+        }
+        if ($projectId) {
+            $values['project_id'] = $projectId;
+        }
+
+        $roleTargets = $this->loadRequestableRoles(
+            $projectId ?: null
+        );
+
         $params = array(
             'title' => t('New Request'),
             'projects' => $projects,
             'categories' => RequestModel::getCategories(),
             'priorities' => RequestModel::getPriorities(),
-            'values' => array(),
+            'values' => $values,
             'errors' => array(),
+            'role_targets' => $roleTargets,
+            'source_task_id' => $sourceTaskId,
+            'fixed_project_id' => $projectId,
         );
 
-        // Modal (ajax) vs full page
         if ($this->request->isAjax()) {
             $this->response->html($this->template->render('RequestPlugin:request/create', $params));
         } else {
             $this->response->html($this->helper->layout->app('RequestPlugin:request/create', $params));
         }
+    }
+
+    /**
+     * Modal entry from a task page
+     */
+    public function createFromTask()
+    {
+        $task = $this->getTask();
+        $projects = $this->getProjectsForCurrentUser();
+        $roleTargets = $this->loadRequestableRoles((int) $task['project_id']);
+        $values = array(
+            'source_task_id' => (int) $task['id'],
+            'project_id' => (int) $task['project_id'],
+            'title' => t('Request regarding task #%d', $task['id']) . ': ' . $task['title'],
+        );
+        $params = array(
+            'title' => t('New Request'),
+            'projects' => $projects,
+            'categories' => RequestModel::getCategories(),
+            'priorities' => RequestModel::getPriorities(),
+            'values' => $values,
+            'errors' => array(),
+            'role_targets' => $roleTargets,
+            'source_task_id' => (int) $task['id'],
+            'fixed_project_id' => (int) $task['project_id'],
+        );
+        if ($this->request->isAjax()) {
+            return $this->response->html($this->template->render('RequestPlugin:request/create', $params));
+        }
+        return $this->response->html($this->helper->layout->app('RequestPlugin:request/create', $params));
     }
 
     public function save()
@@ -80,41 +126,49 @@ class RequestController extends BaseController
         if (empty($values['project_id'])) {
             $errors['project_id'] = array(t('Project is required'));
         }
-        if (empty($values['assignee_id'])) {
-            $errors['assignee_id'] = array(t('Recipient is required'));
+        // owner_role_id from hierarchical form
+        if (!empty($values['owner_role_id'])) {
+            $values['owner_role_id'] = (int) $values['owner_role_id'];
+        }
+        if (!empty($values['source_task_id'])) {
+            $values['source_task_id'] = (int) $values['source_task_id'];
         }
 
-        // Verify assignee belongs to project (best-effort)
-        if (!empty($values['project_id']) && !empty($values['assignee_id'])) {
+        // Assignee required unless vacant role (assignee_id can be 0)
+        $assigneeId = isset($values['assignee_id']) ? (int) $values['assignee_id'] : 0;
+        $ownerRoleId = !empty($values['owner_role_id']) ? (int) $values['owner_role_id'] : 0;
+
+        if ($assigneeId <= 0 && $ownerRoleId <= 0) {
+            $errors['assignee_id'] = array(t('Select a role and recipient'));
+        }
+
+        // Org hierarchy validation (reverse of Forward)
+        if (!empty($values['project_id']) && ($assigneeId > 0 || $ownerRoleId > 0)) {
             $projectId = (int) $values['project_id'];
-            $assigneeId = (int) $values['assignee_id'];
-            $okMember = false;
-            try {
-                if (method_exists($this->projectUserRoleModel, 'isMember')) {
-                    $okMember = $this->projectUserRoleModel->isMember($projectId, $assigneeId);
-                } elseif (method_exists($this->projectPermissionModel, 'isAssignable')) {
-                    $okMember = $this->projectPermissionModel->isAssignable($projectId, $assigneeId);
-                } else {
-                    $okMember = true; // skip strict check on unknown API
-                }
-            } catch (Exception $e) {
-                $okMember = true;
-            }
-            if (!$okMember) {
-                $errors['assignee_id'] = array(t('Selected user is not a member of this project'));
+            $ok = $this->assertRequestableTarget($userId, $projectId, $ownerRoleId, $assigneeId);
+            if (!$ok) {
+                $errors['assignee_id'] = array(t('Selected role/person is not allowed by organizational structure'));
             }
         }
 
         if (!empty($errors)) {
             $projects = $this->getProjectsForCurrentUser();
-            return $this->response->html($this->helper->layout->app('RequestPlugin:request/create', array(
+            $pid = !empty($values['project_id']) ? (int) $values['project_id'] : null;
+            $params = array(
                 'title' => t('New Request'),
                 'projects' => $projects,
                 'categories' => RequestModel::getCategories(),
                 'priorities' => RequestModel::getPriorities(),
                 'values' => $values,
                 'errors' => $errors,
-            )));
+                'role_targets' => $this->loadRequestableRoles($pid),
+                'source_task_id' => !empty($values['source_task_id']) ? (int) $values['source_task_id'] : 0,
+                'fixed_project_id' => $pid ?: 0,
+            );
+            if ($this->request->isAjax()) {
+                return $this->response->html($this->template->render('RequestPlugin:request/create', $params));
+            }
+            return $this->response->html($this->helper->layout->app('RequestPlugin:request/create', $params));
         }
 
         $id = $this->requestModel->create($values);
@@ -377,4 +431,54 @@ class RequestController extends BaseController
 
         return $projects;
     }
+
+    protected function loadRequestableRoles($projectId = null)
+    {
+        $userId = (int) $this->userSession->getId();
+        try {
+            $h = new \Kanboard\Plugin\HierarchicalRoles\Helper\HierarchicalRoleHelper($this->container);
+            $targets = $h->getRequestableRoleTargets($userId, $projectId ? (int) $projectId : null);
+            if (empty($targets) && $projectId) {
+                $targets = $h->getRequestableRoleTargets($userId, null);
+            }
+            return $targets;
+        } catch (\Exception $e) {
+            return array();
+        }
+    }
+
+    /**
+     * True if owner_role_id / assignee is allowed for this requester under reverse org rules
+     */
+    protected function assertRequestableTarget($userId, $projectId, $ownerRoleId, $assigneeId)
+    {
+        try {
+            $h = new \Kanboard\Plugin\HierarchicalRoles\Helper\HierarchicalRoleHelper($this->container);
+            $targets = $h->getRequestableRoleTargets((int) $userId, (int) $projectId);
+            if (empty($targets)) {
+                $targets = $h->getRequestableRoleTargets((int) $userId, null);
+            }
+            if ($ownerRoleId > 0) {
+                foreach ($targets as $t) {
+                    if ((int) $t['role_id'] === (int) $ownerRoleId) {
+                        if ($assigneeId <= 0) {
+                            return !empty($t['is_vacant']);
+                        }
+                        return empty($t['users']) || isset($t['users'][$assigneeId]);
+                    }
+                }
+                return false;
+            }
+            // No role id: allow if assignee appears in any requestable role
+            foreach ($targets as $t) {
+                if (!empty($t['users']) && isset($t['users'][$assigneeId])) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (\Exception $e) {
+            return true; // soft fail if HR plugin missing
+        }
+    }
+
 }

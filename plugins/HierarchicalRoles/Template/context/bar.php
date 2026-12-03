@@ -11,13 +11,13 @@ $activeVal = (!empty($active['mode']) && $active['mode'] === 'role' && !empty($a
     : 'all';
 ?>
 <div class="hr-context-bar">
-    <label for="hr-context-select"><?= t('نقش فعال') ?>:</label>
+    <label for="hr-context-select"><?= t('Active role') ?>:</label>
     <form id="hr-context-form" method="post" action="<?= $this->url->href('HierarchicalRoleController', 'setContext', array('plugin' => 'HierarchicalRoles')) ?>" style="display:inline;margin:0;">
         <?= $this->form->csrf() ?>
         <input type="hidden" name="redirect" value="<?= $this->text->e(isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '') ?>">
         <input type="hidden" name="hr_context" id="hr-context-value" value="<?= $this->text->e($activeVal) ?>">
         <select id="hr-context-select" name="hr_context_display">
-            <option value="all" <?= $activeVal === 'all' ? 'selected' : '' ?>><?= t('همه (All) – تمام نقش‌ها و پروژه‌ها') ?></option>
+            <option value="all" <?= $activeVal === 'all' ? 'selected' : '' ?>><?= t('All – every role and project') ?></option>
             <?php foreach ($contexts as $ctx): ?>
                 <?php $val = $ctx['project_id'] . ':' . $ctx['role_id']; ?>
                 <option value="<?= $this->text->e($val) ?>" <?= $activeVal === $val ? 'selected' : '' ?>>
@@ -27,6 +27,6 @@ $activeVal = (!empty($active['mode']) && $active['mode'] === 'role' && !empty($a
         </select>
     </form>
     <?php if ($activeVal === 'all'): ?>
-        <span class="hr-context-badge"><?= t('حالت پیش‌فرض') ?></span>
+        <span class="hr-context-badge"><?= t('Default') ?></span>
     <?php endif; ?>
 </div>

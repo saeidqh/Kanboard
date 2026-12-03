@@ -421,18 +421,22 @@ class HierarchicalRoleHelper extends Base
             $projectId = (int) $ctx['project_id'];
 
             // 1) Virtual role → can assign to ANY role in the same project (no hierarchy limit)
-            //    Also sees full board (handled elsewhere in visibility methods).
             if (!empty($ctx['is_virtual'])) {
                 $allInProject = $roleModel->getAllByProject($projectId);
                 foreach ($allInProject as $r) {
                     $allowedRoleIds[] = (int) $r['id'];
                 }
-                // still allow cross-project if also canonical (below)
             } else {
-                // Non-virtual: STRICT hierarchy – only descendants (by parent_id)
-                // Vacant roles in the subtree are included
-                $desc = $roleModel->getDescendantIds($myRoleId);
-                $allowedRoleIds = array_merge($allowedRoleIds, $desc);
+                // Non-virtual rule:
+                // - Always include DIRECT children
+                // - If a child is VACANT, recurse into its children
+                // - If a child HAS people, include it and STOP (do not go deeper)
+                // Example: a->b(has), c(vacant)->f(has), g(vacant)->h,j(has)
+                //   visible: b,c,d,f,g,h,j
+                $allowedRoleIds = array_merge(
+                    $allowedRoleIds,
+                    $this->collectAssignableThroughVacant($myRoleId, $roleModel, $roleUserModel)
+                );
             }
 
             // 2) CROSS-PROJECT: only when my role is marked is_canonical = 1 (Holding)
@@ -446,7 +450,11 @@ class HierarchicalRoleHelper extends Base
                 foreach ($related as $r) {
                     $rid = (int) $r['id'];
                     $allowedRoleIds[] = $rid;
-                    $allowedRoleIds = array_merge($allowedRoleIds, $roleModel->getDescendantIds($rid));
+                    // Same vacant-walk under the mirrored role
+                    $allowedRoleIds = array_merge(
+                        $allowedRoleIds,
+                        $this->collectAssignableThroughVacant($rid, $roleModel, $roleUserModel)
+                    );
                 }
 
                 try {
@@ -457,7 +465,10 @@ class HierarchicalRoleHelper extends Base
                         foreach ($maps as $m) {
                             $rid = (int) $m['project_role_id'];
                             $allowedRoleIds[] = $rid;
-                            $allowedRoleIds = array_merge($allowedRoleIds, $roleModel->getDescendantIds($rid));
+                            $allowedRoleIds = array_merge(
+                                $allowedRoleIds,
+                                $this->collectAssignableThroughVacant($rid, $roleModel, $roleUserModel)
+                            );
                         }
                     }
                 } catch (\Exception $e) {
@@ -476,9 +487,115 @@ class HierarchicalRoleHelper extends Base
         return $this->formatRoleTargets($allowedRoleIds);
     }
 
+
+    /**
+     * Roles a user may send a REQUEST to (reverse hierarchy of Forward).
+     *
+     * Non-virtual:
+     *   - walk UP the parent chain from each of the user's roles
+     *   - always include the parent role
+     *   - if parent is vacant, continue to grandparent, etc.
+     *   - if parent has people, stop after including it
+     *
+     * Virtual (is_virtual=1): any role in the same project (unrestricted)
+     *
+     * @return array same shape as getAssignableRoleTargets
+     */
+    public function getRequestableRoleTargets($userId = null, $onlyFromProjectId = null)
+    {
+        if ($userId === null) {
+            $userId = (int) $this->userSession->getId();
+        }
+        $userId = (int) $userId;
+
+        if ($this->userSession->isAdmin()) {
+            return $this->buildAllRoleTargets($onlyFromProjectId);
+        }
+
+        $roleUserModel = new HierarchicalRoleUserModel($this->container);
+        $roleModel = new HierarchicalRoleModel($this->container);
+        $myContexts = $this->getUserRoleContexts($userId);
+        if (empty($myContexts)) {
+            return array();
+        }
+
+        $allowedRoleIds = array();
+
+        foreach ($myContexts as $ctx) {
+            if ($onlyFromProjectId && (int) $ctx['project_id'] !== (int) $onlyFromProjectId) {
+                continue;
+            }
+            $myRoleId = (int) $ctx['role_id'];
+            $projectId = (int) $ctx['project_id'];
+
+            if (!empty($ctx['is_virtual'])) {
+                $allInProject = $roleModel->getAllByProject($projectId);
+                foreach ($allInProject as $r) {
+                    $allowedRoleIds[] = (int) $r['id'];
+                }
+                continue;
+            }
+
+            // Walk UP parent chain
+            $role = $roleModel->getById($myRoleId);
+            $parentId = $role && !empty($role['parent_id']) ? (int) $role['parent_id'] : 0;
+            $guard = 0;
+            while ($parentId > 0 && $guard < 50) {
+                $guard++;
+                $allowedRoleIds[] = $parentId;
+                $users = $roleUserModel->getUsersByRole($parentId);
+                if (!empty($users)) {
+                    break; // has people – stop climbing
+                }
+                $parent = $roleModel->getById($parentId);
+                $parentId = $parent && !empty($parent['parent_id']) ? (int) $parent['parent_id'] : 0;
+            }
+        }
+
+        $allowedRoleIds = array_values(array_unique(array_map('intval', $allowedRoleIds)));
+        if (empty($allowedRoleIds)) {
+            return array();
+        }
+        return $this->formatRoleTargets($allowedRoleIds);
+    }
+
     /**
      * Build the final list used by Create / Edit / Forward forms.
      */
+
+    /**
+     * Walk org tree from $rootRoleId:
+     * - include every direct child
+     * - if child is vacant, recurse into that child
+     * - if child has people, stop (do not include deeper roles under it)
+     *
+     * @return int[] role ids
+     */
+    protected function collectAssignableThroughVacant($rootRoleId, HierarchicalRoleModel $roleModel, HierarchicalRoleUserModel $roleUserModel)
+    {
+        $result = array();
+        $childIds = $this->db->table(HierarchicalRoleModel::TABLE)
+            ->eq('parent_id', (int) $rootRoleId)
+            ->findAllByColumn('id');
+
+        foreach ($childIds as $childId) {
+            $childId = (int) $childId;
+            $result[] = $childId;
+
+            $users = $roleUserModel->getUsersByRole($childId);
+            if (empty($users)) {
+                // Vacant: keep walking down
+                $result = array_merge(
+                    $result,
+                    $this->collectAssignableThroughVacant($childId, $roleModel, $roleUserModel)
+                );
+            }
+            // Has people: stop – do not open deeper levels under this role
+        }
+
+        return $result;
+    }
+
     protected function formatRoleTargets(array $roleIds)
     {
         $roleModel = new HierarchicalRoleModel($this->container);
