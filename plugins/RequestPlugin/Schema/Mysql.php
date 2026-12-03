@@ -2,7 +2,7 @@
 
 namespace Kanboard\Plugin\RequestPlugin\Schema;
 
-const VERSION = 2;
+const VERSION = 3;
 
 function version_1($pdo)
 {
@@ -70,19 +70,144 @@ function version_1($pdo)
 
 function version_2($pdo)
 {
-    // Task that originated the request (one task -> many requests)
-    try {
-        $pdo->exec("ALTER TABLE requests ADD COLUMN source_task_id INT NULL DEFAULT NULL AFTER linked_task_id");
-    } catch (Exception $e) {}
-    try {
-        $pdo->exec("ALTER TABLE requests ADD INDEX idx_source_task (source_task_id)");
-    } catch (Exception $e) {}
+    try { $pdo->exec("ALTER TABLE requests ADD COLUMN source_task_id INT NULL DEFAULT NULL AFTER linked_task_id"); } catch (Exception $e) {}
+    try { $pdo->exec("ALTER TABLE requests ADD INDEX idx_source_task (source_task_id)"); } catch (Exception $e) {}
+    try { $pdo->exec("ALTER TABLE requests ADD COLUMN owner_role_id INT NULL DEFAULT NULL AFTER assignee_id"); } catch (Exception $e) {}
+    try { $pdo->exec("ALTER TABLE requests ADD INDEX idx_owner_role (owner_role_id)"); } catch (Exception $e) {}
+}
 
-    // Org role the request is addressed to
-    try {
-        $pdo->exec("ALTER TABLE requests ADD COLUMN owner_role_id INT NULL DEFAULT NULL AFTER assignee_id");
-    } catch (Exception $e) {}
-    try {
-        $pdo->exec("ALTER TABLE requests ADD INDEX idx_owner_role (owner_role_id)");
-    } catch (Exception $e) {}
+function version_3($pdo)
+{
+    // Request type + score + external reference
+    try { $pdo->exec("ALTER TABLE requests ADD COLUMN request_type VARCHAR(64) NOT NULL DEFAULT 'other' AFTER category"); } catch (Exception $e) {}
+    try { $pdo->exec("ALTER TABLE requests ADD COLUMN score_total DECIMAL(8,2) NULL DEFAULT NULL AFTER priority"); } catch (Exception $e) {}
+    try { $pdo->exec("ALTER TABLE requests ADD COLUMN external_reference VARCHAR(128) NULL DEFAULT NULL AFTER reference"); } catch (Exception $e) {}
+    try { $pdo->exec("ALTER TABLE requests ADD INDEX idx_request_type (request_type)"); } catch (Exception $e) {}
+
+    // Configurable request types
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS request_types (
+            id INT NOT NULL AUTO_INCREMENT,
+            code VARCHAR(64) NOT NULL,
+            title VARCHAR(128) NOT NULL,
+            description TEXT NULL,
+            sort_order INT NOT NULL DEFAULT 0,
+            is_active TINYINT(1) NOT NULL DEFAULT 1,
+            form_schema VARCHAR(64) NOT NULL DEFAULT 'generic',
+            PRIMARY KEY (id),
+            UNIQUE KEY uk_code (code)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    ");
+
+    // Impact / scoring dimensions per type (weights sum ideally 100)
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS request_score_dimensions (
+            id INT NOT NULL AUTO_INCREMENT,
+            type_code VARCHAR(64) NOT NULL,
+            code VARCHAR(64) NOT NULL,
+            label VARCHAR(128) NOT NULL,
+            weight DECIMAL(8,2) NOT NULL DEFAULT 16.67,
+            sort_order INT NOT NULL DEFAULT 0,
+            is_active TINYINT(1) NOT NULL DEFAULT 1,
+            PRIMARY KEY (id),
+            UNIQUE KEY uk_type_dim (type_code, code),
+            KEY idx_type (type_code)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    ");
+
+    // Level coefficients (low / medium / high) — shared, editable
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS request_score_levels (
+            id INT NOT NULL AUTO_INCREMENT,
+            code VARCHAR(32) NOT NULL,
+            label VARCHAR(64) NOT NULL,
+            coefficient DECIMAL(8,4) NOT NULL DEFAULT 1.0000,
+            sort_order INT NOT NULL DEFAULT 0,
+            PRIMARY KEY (id),
+            UNIQUE KEY uk_level (code)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    ");
+
+    // Per-request chosen scores
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS request_impact_scores (
+            id INT NOT NULL AUTO_INCREMENT,
+            request_id INT NOT NULL,
+            dimension_code VARCHAR(64) NOT NULL,
+            level_code VARCHAR(32) NOT NULL,
+            dimension_weight DECIMAL(8,2) NOT NULL,
+            level_coefficient DECIMAL(8,4) NOT NULL,
+            contribution DECIMAL(8,2) NOT NULL,
+            PRIMARY KEY (id),
+            KEY idx_request (request_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    ");
+
+    // Attachments (max size enforced in app; default 10MB)
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS request_attachments (
+            id INT NOT NULL AUTO_INCREMENT,
+            request_id INT NOT NULL,
+            user_id INT NOT NULL,
+            filename VARCHAR(255) NOT NULL,
+            path VARCHAR(512) NOT NULL,
+            mime_type VARCHAR(128) NULL,
+            size INT NOT NULL DEFAULT 0,
+            created_at DATETIME NOT NULL,
+            PRIMARY KEY (id),
+            KEY idx_request (request_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    ");
+
+    // Seed types
+    $types = array(
+        array('project', 'Project Request', 'New project / project change request', 10, 'project'),
+        array('document', 'Document Request', 'Document create / review / approval', 20, 'document'),
+        array('technical', 'Technical Request', 'Technical support or engineering change', 30, 'technical'),
+        array('risk', 'Risk Request', 'Risk identification and treatment', 40, 'risk'),
+        array('issue', 'Issue Request', 'Issue with multi-factor impact scoring', 50, 'issue'),
+        array('other', 'Other Request', 'General request', 60, 'generic'),
+    );
+    foreach ($types as $t) {
+        $pdo->exec(sprintf(
+            "INSERT IGNORE INTO request_types (code, title, description, sort_order, is_active, form_schema) VALUES (%s, %s, %s, %d, 1, %s)",
+            $pdo->quote($t[0]), $pdo->quote($t[1]), $pdo->quote($t[2]), $t[3], $pdo->quote($t[4])
+        ));
+    }
+
+    // Seed levels (equal coefficients for now)
+    foreach (array(
+        array('low', 'Low', 1.0, 10),
+        array('medium', 'Medium', 2.0, 20),
+        array('high', 'High', 3.0, 30),
+    ) as $lv) {
+        $pdo->exec(sprintf(
+            "INSERT IGNORE INTO request_score_levels (code, label, coefficient, sort_order) VALUES (%s, %s, %s, %d)",
+            $pdo->quote($lv[0]), $pdo->quote($lv[1]), $lv[2], $lv[3]
+        ));
+    }
+
+    // Issue dimensions — equal weight ~16.67 so 6 * 16.67 ≈ 100 when medium coeff normalized
+    // Scoring formula: contribution = (dimension_weight) * (level_coefficient / max_coeff)
+    // With equal weights 100/6 and coeffs 1,2,3: high on all = 100
+    $dims = array('time'=>'Time', 'cost'=>'Cost', 'scope'=>'Scope', 'quality'=>'Quality', 'hse'=>'HSE', 'emergency'=>'Emergency');
+    $i = 0;
+    foreach ($dims as $code => $label) {
+        $i += 10;
+        $pdo->exec(sprintf(
+            "INSERT IGNORE INTO request_score_dimensions (type_code, code, label, weight, sort_order, is_active) VALUES ('issue', %s, %s, 16.67, %d, 1)",
+            $pdo->quote($code), $pdo->quote($label), $i
+        ));
+    }
+
+    // Risk dimensions (professional defaults)
+    $riskDims = array('likelihood'=>'Likelihood', 'severity'=>'Severity', 'detectability'=>'Detectability', 'exposure'=>'Exposure');
+    $i = 0;
+    foreach ($riskDims as $code => $label) {
+        $i += 10;
+        $pdo->exec(sprintf(
+            "INSERT IGNORE INTO request_score_dimensions (type_code, code, label, weight, sort_order, is_active) VALUES ('risk', %s, %s, 25.00, %d, 1)",
+            $pdo->quote($code), $pdo->quote($label), $i
+        ));
+    }
 }

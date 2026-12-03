@@ -106,10 +106,13 @@ $categoryLabel = isset($categories[$rq['category']]) ? $categories[$rq['category
                 <?php endif ?>
 
                 <?php if ($can_convert): ?>
-                    <form method="post" action="<?= $this->url->href('RequestController', 'convert', array('plugin' => 'RequestPlugin', 'request_id' => $rq['id'])) ?>" class="req-inline-form" onsubmit="return confirm('<?= t('Convert this request to a task? This can only be done once.') ?>');">
-                        <?= $this->form->csrf() ?>
-                        <button type="submit" class="btn btn-blue"><?= t('Convert to Task') ?></button>
-                    </form>
+                    <?= $this->modal->large(
+                        'tasks',
+                        t('Convert to Task'),
+                        'RequestController',
+                        'convert',
+                        array('plugin' => 'RequestPlugin', 'request_id' => $rq['id'])
+                    ) ?>
                 <?php endif ?>
 
                 <?php if (($is_holder || $is_requester) && !in_array($rq['status'], array('completed', 'cancelled', 'rejected'), true)): ?>

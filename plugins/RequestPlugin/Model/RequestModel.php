@@ -85,7 +85,10 @@ class RequestModel extends Base
             'owner_role_id' => !empty($values['owner_role_id']) ? (int) $values['owner_role_id'] : null,
             'project_id' => (int) $values['project_id'],
             'category' => isset($values['category']) ? $values['category'] : 'general',
+            'request_type' => !empty($values['request_type']) ? $values['request_type'] : 'other',
             'priority' => isset($values['priority']) ? (int) $values['priority'] : 2,
+            'score_total' => isset($values['score_total']) ? $values['score_total'] : null,
+            'external_reference' => !empty($values['external_reference']) ? $values['external_reference'] : null,
             'status' => self::STATUS_SUBMITTED,
             'due_date' => !empty($values['due_date']) ? $values['due_date'] : null,
             'needed_by' => !empty($values['needed_by']) ? $values['needed_by'] : null,
@@ -100,6 +103,18 @@ class RequestModel extends Base
 
         if ($requestId) {
             $this->requestHistoryModel->add($requestId, $userId, 'created', null, (int) $values['assignee_id'], t('Request created and submitted'));
+            if (!empty($values['impact_rows']) && is_array($values['impact_rows'])) {
+                foreach ($values['impact_rows'] as $row) {
+                    $this->db->table('request_impact_scores')->persist(array(
+                        'request_id' => (int) $requestId,
+                        'dimension_code' => $row['dimension_code'],
+                        'level_code' => $row['level_code'],
+                        'dimension_weight' => $row['dimension_weight'],
+                        'level_coefficient' => $row['level_coefficient'],
+                        'contribution' => $row['contribution'],
+                    ));
+                }
+            }
         }
 
         return $requestId;
@@ -135,11 +150,13 @@ class RequestModel extends Base
 
     public function getInbox($userId)
     {
+        // Higher impact score first (urgent), then newest
         return $this->db->table(self::TABLE)
             ->eq('current_holder_id', $userId)
             ->neq('status', self::STATUS_COMPLETED)
             ->neq('status', self::STATUS_CANCELLED)
             ->neq('status', self::STATUS_REJECTED)
+            ->desc('score_total')
             ->desc('updated_at')
             ->findAll();
     }

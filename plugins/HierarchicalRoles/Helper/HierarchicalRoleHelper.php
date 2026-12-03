@@ -391,6 +391,37 @@ class HierarchicalRoleHelper extends Base
      *     'label' => "Project · Role (vacant)" or "Project · Role (Ali, Sara)"
      *   )
      */
+
+    /**
+     * Only task CREATOR or user with is_virtual=1 in the task project may edit task content.
+     * Project managers / other assignees cannot edit unless virtual.
+     */
+    public function canEditTaskContent(array $task, $userId = null)
+    {
+        if ($userId === null) {
+            $userId = (int) $this->userSession->getId();
+        }
+        $userId = (int) $userId;
+        if ($this->userSession->isAdmin()) {
+            return true;
+        }
+        if (!empty($task['creator_id']) && (int) $task['creator_id'] === $userId) {
+            return true;
+        }
+        // Virtual role in this project
+        $projectId = isset($task['project_id']) ? (int) $task['project_id'] : 0;
+        $contexts = $this->getUserRoleContexts($userId);
+        foreach ($contexts as $ctx) {
+            if ($projectId && (int) $ctx['project_id'] !== $projectId) {
+                continue;
+            }
+            if (!empty($ctx['is_virtual'])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public function getAssignableRoleTargets($userId = null, $onlyFromProjectId = null)
     {
         if ($userId === null) {

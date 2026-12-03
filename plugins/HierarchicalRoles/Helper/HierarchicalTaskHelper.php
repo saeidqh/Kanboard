@@ -128,4 +128,34 @@ class HierarchicalTaskHelper extends TaskHelper
 
         return $html;
     }
+
+    /**
+     * Priority labels: Low / Medium / High / Emergency (instead of raw 0..n)
+     */
+    public function renderPriorityField(array $project, array $values)
+    {
+        $options = array(
+            1 => t('Low'),
+            2 => t('Medium'),
+            3 => t('High'),
+            4 => t('Emergency'),
+        );
+        if (!isset($values['priority'])) {
+            $values['priority'] = isset($project['priority_default']) ? $project['priority_default'] : 2;
+        }
+        // clamp unknown values into list
+        $p = (int) $values['priority'];
+        if (!isset($options[$p])) {
+            if ($p <= 0) {
+                $values['priority'] = 1;
+            } elseif ($p > 4) {
+                $values['priority'] = 4;
+            }
+        }
+
+        $html = $this->helper->form->label(t('Priority'), 'priority');
+        $html .= $this->helper->form->select('priority', $options, $values, array(), array('tabindex="9"'));
+        return $html;
+    }
+
 }

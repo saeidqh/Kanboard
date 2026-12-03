@@ -17,6 +17,7 @@ class Plugin extends Base
         $this->route->addRoute('/requests/all', 'RequestController', 'all', 'RequestPlugin');
         $this->route->addRoute('/requests/create', 'RequestController', 'create', 'RequestPlugin');
         $this->route->addRoute('/requests/create-from-task/:task_id', 'RequestController', 'createFromTask', 'RequestPlugin');
+        $this->route->addRoute('/requests/form', 'RequestController', 'form', 'RequestPlugin');
         $this->route->addRoute('/requests/save', 'RequestController', 'save', 'RequestPlugin');
         $this->route->addRoute('/requests/show/:request_id', 'RequestController', 'show', 'RequestPlugin');
         $this->route->addRoute('/requests/accept/:request_id', 'RequestController', 'accept', 'RequestPlugin');
@@ -26,21 +27,79 @@ class Plugin extends Base
         $this->route->addRoute('/requests/convert/:request_id', 'RequestController', 'convert', 'RequestPlugin');
         $this->route->addRoute('/requests/users/:project_id', 'RequestController', 'users', 'RequestPlugin');
         $this->route->addRoute('/requests/complete/:request_id', 'RequestController', 'complete', 'RequestPlugin');
+        $this->route->addRoute('/requests/attachment/:attachment_id', 'RequestController', 'downloadAttachment', 'RequestPlugin');
 
         $this->template->hook->attach('template:project-list:menu:after', 'RequestPlugin:layout/menu');
         $this->template->hook->attach('template:dashboard:sidebar', 'RequestPlugin:layout/menu');
         $this->template->hook->attach('template:layout:main-menu', 'RequestPlugin:layout/menu');
         $this->template->hook->attach('template:header:dropdown', 'RequestPlugin:layout/header_dropdown');
 
-        // Button next to Forward on task
+        // Sidebar action + header button fallback (primary button is in ManualProgress priority_chip)
         $this->template->hook->attach('template:task:sidebar:actions', 'RequestPlugin:task/sidebar_request');
+        $this->template->hook->attach('template:task:details:first-column', 'RequestPlugin:task/header_request_button');
 
-        // Request links on task detail (like external links)
-        $this->template->hook->attach('template:task:details:bottom', 'RequestPlugin:task/request_links');
+        // Request links (like internal/external links block)
         $this->template->hook->attach('template:task:show:bottom', 'RequestPlugin:task/request_links');
+        $this->template->hook->attach('template:task:details:bottom', 'RequestPlugin:task/request_links');
 
         $this->hook->on('template:layout:css', array('template' => 'plugins/RequestPlugin/Assets/css/request.css'));
         $this->hook->on('template:layout:js', array('template' => 'plugins/RequestPlugin/Assets/js/request.js'));
+
+        // Prevent SQL errors: never pass upload/meta keys into tasks table
+        $stripTaskJunk = function (array &$values) {
+            foreach (array(
+                'files', 'screenshot', 'another_task', 'duplicate_multiple_projects',
+                'csrf', 'csrf_token', 'project_ids', 'hr_role_key', 'owner_role_key',
+                'return_to', 'request_type', 'impact', 'initial_comment', 'external_reference',
+                'extra_start', 'extra_end', 'extra_budget', 'extra_justification',
+                'extra_doc_type', 'extra_doc_action', 'extra_system', 'extra_urgency',
+                'extra_solution', 'extra_details', 'attachment',
+            ) as $k) {
+                unset($values[$k]);
+            }
+            // files sometimes arrives as nested array from multipart
+            if (isset($values['file'])) {
+                unset($values['file']);
+            }
+        };
+        $this->hook->on('model:task:creation:prepare', $stripTaskJunk);
+        $this->hook->on('model:task:modification:prepare', $stripTaskJunk);
+        $this->hook->on('controller:task-creation:form:after-validation', $stripTaskJunk);
+        $this->hook->on('controller:task:form:after-validation', $stripTaskJunk);
+
+
+        // After task creation: if converting from request, link linked_task_id
+        
+        // Prefill task creation form when converting a request
+        $this->hook->on('controller:task-creation:form:default', function (array $default_values) {
+            if (empty($_SESSION['request_convert_values']) || !is_array($_SESSION['request_convert_values'])) {
+                return $default_values;
+            }
+            $pre = $_SESSION['request_convert_values'];
+            // Only apply once per form open; keep request_convert_id until aftersave
+            foreach ($pre as $k => $v) {
+                if ($v !== null && $v !== '') {
+                    $default_values[$k] = $v;
+                }
+            }
+            return $default_values;
+        });
+
+        $this->hook->on('model:task:creation:aftersave', function ($taskId) {
+            $requestId = isset($_SESSION['request_convert_id']) ? (int) $_SESSION['request_convert_id'] : 0;
+            if ($requestId > 0 && $taskId) {
+                $this->db->table('requests')->eq('id', $requestId)->update(array(
+                    'linked_task_id' => (int) $taskId,
+                    'converted_by' => (int) $this->userSession->getId(),
+                    'converted_at' => date('Y-m-d H:i:s'),
+                    'status' => 'converted',
+                    'updated_at' => date('Y-m-d H:i:s'),
+                ));
+                unset($_SESSION['request_convert_id']);
+                unset($_SESSION['request_convert_values']);
+            }
+        });
+
     }
 
     public function onStartup()
@@ -55,44 +114,21 @@ class Plugin extends Base
                 'RequestModel',
                 'RequestCommentModel',
                 'RequestHistoryModel',
+                'RequestTypeModel',
+                'RequestAttachmentModel',
             ),
         );
     }
 
     public function getApplicationAccess()
     {
-        return array(
-            'RequestController' => 'app-user',
-        );
+        return array('RequestController' => 'app-user');
     }
 
-    public function getPluginName()
-    {
-        return 'Request';
-    }
-
-    public function getPluginDescription()
-    {
-        return 'Requests with reverse org hierarchy: children request to parents; link requests from tasks';
-    }
-
-    public function getPluginAuthor()
-    {
-        return 'Custom';
-    }
-
-    public function getPluginVersion()
-    {
-        return '1.1.0';
-    }
-
-    public function getCompatibleVersion()
-    {
-        return '>=1.2.0';
-    }
-
-    public function getPluginHomepage()
-    {
-        return '';
-    }
+    public function getPluginName() { return 'Request'; }
+    public function getPluginDescription() { return 'Typed requests with org hierarchy, impact scoring, attachments, task links'; }
+    public function getPluginAuthor() { return 'Custom'; }
+    public function getPluginVersion() { return '1.2.0'; }
+    public function getCompatibleVersion() { return '>=1.2.0'; }
+    public function getPluginHomepage() { return ''; }
 }

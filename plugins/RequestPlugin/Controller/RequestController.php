@@ -15,25 +15,22 @@ class RequestController extends BaseController
     public function inbox()
     {
         $userId = $this->userSession->getId();
-        $requests = $this->requestModel->enrichList($this->requestModel->getInbox($userId));
+        $inbox = $this->requestModel->enrichList($this->requestModel->getInbox($userId));
+        $sent = $this->requestModel->enrichList($this->requestModel->getSent($userId));
 
         $this->response->html($this->helper->layout->app('RequestPlugin:request/list', array(
-            'title' => t('Requests') . ' — ' . t('Inbox'),
+            'title' => t('Requests'),
             'tab' => 'inbox',
-            'requests' => $requests,
+            'inbox' => $inbox,
+            'sent' => $sent,
+            'requests' => $inbox,
         )));
     }
 
     public function sent()
     {
-        $userId = $this->userSession->getId();
-        $requests = $this->requestModel->enrichList($this->requestModel->getSent($userId));
-
-        $this->response->html($this->helper->layout->app('RequestPlugin:request/list', array(
-            'title' => t('Requests') . ' — ' . t('Sent'),
-            'tab' => 'sent',
-            'requests' => $requests,
-        )));
+        // Same dual view as inbox (both panels always visible)
+        return $this->inbox();
     }
 
     public function all()
@@ -48,73 +45,93 @@ class RequestController extends BaseController
         )));
     }
 
+    
     public function create()
     {
-        $projects = $this->getProjectsForCurrentUser();
         $sourceTaskId = $this->request->getIntegerParam('task_id', 0);
         $projectId = $this->request->getIntegerParam('project_id', 0);
+        $types = $this->requestTypeModel->getActiveTypes();
+
+        $params = array(
+            'title' => t('New Request'),
+            'types' => $types,
+            'source_task_id' => $sourceTaskId,
+            'fixed_project_id' => $projectId,
+        );
+
+        if ($this->request->isAjax() || $this->request->getIntegerParam('modal', 0) === 1) {
+            $this->response->html($this->template->render('RequestPlugin:request/create', $params));
+        } else {
+            $this->response->html($this->helper->layout->app('RequestPlugin:request/create_page', $params));
+        }
+    }
+
+    public function createFromTask()
+    {
+        $task = $this->getTask();
+        $types = $this->requestTypeModel->getActiveTypes();
+        $params = array(
+            'title' => t('New Request'),
+            'types' => $types,
+            'source_task_id' => (int) $task['id'],
+            'fixed_project_id' => (int) $task['project_id'],
+        );
+        if ($this->request->isAjax() || $this->request->getIntegerParam('modal', 0) === 1) {
+            return $this->response->html($this->template->render('RequestPlugin:request/create', $params));
+        }
+        return $this->response->html($this->helper->layout->app('RequestPlugin:request/create_page', $params));
+    }
+
+    /**
+     * Type-specific request form
+     */
+    public function form()
+    {
+        $typeCode = $this->request->getStringParam('type', 'other');
+        $type = $this->requestTypeModel->getByCode($typeCode);
+        if (!$type) {
+            $type = array('code' => 'other', 'title' => t('Other Request'), 'form_schema' => 'generic');
+        }
+
+        $sourceTaskId = $this->request->getIntegerParam('task_id', 0);
+        $projectId = $this->request->getIntegerParam('project_id', 0);
+        $projects = $this->getProjectsForCurrentUser();
+        $roleTargets = $this->loadRequestableRoles($projectId ?: null);
+
         $values = array();
         if ($sourceTaskId) {
             $values['source_task_id'] = $sourceTaskId;
+            $task = $this->taskFinderModel->getById($sourceTaskId);
+            if ($task) {
+                $values['title'] = t('Request regarding task #%d', $task['id']) . ': ' . $task['title'];
+            }
         }
         if ($projectId) {
             $values['project_id'] = $projectId;
         }
 
-        $roleTargets = $this->loadRequestableRoles(
-            $projectId ?: null
-        );
-
         $params = array(
-            'title' => t('New Request'),
+            'title' => $type['title'],
+            'type' => $type,
+            'dimensions' => $this->requestTypeModel->getDimensions($typeCode),
+            'levels' => $this->requestTypeModel->getLevels(),
             'projects' => $projects,
-            'categories' => RequestModel::getCategories(),
-            'priorities' => RequestModel::getPriorities(),
+            'role_targets' => $roleTargets,
             'values' => $values,
             'errors' => array(),
-            'role_targets' => $roleTargets,
             'source_task_id' => $sourceTaskId,
             'fixed_project_id' => $projectId,
         );
 
-        if ($this->request->isAjax()) {
-            $this->response->html($this->template->render('RequestPlugin:request/create', $params));
-        } else {
-            $this->response->html($this->helper->layout->app('RequestPlugin:request/create', $params));
+        // Always render fragment for modal (Kanboard AJAX or ?modal=1)
+        if ($this->request->isAjax() || $this->request->getIntegerParam('modal', 0) === 1) {
+            return $this->response->html($this->template->render('RequestPlugin:request/form', $params));
         }
+        // Full page fallback still wraps form in a centered modal-like shell
+        return $this->response->html($this->helper->layout->app('RequestPlugin:request/form_page', $params));
     }
 
-    /**
-     * Modal entry from a task page
-     */
-    public function createFromTask()
-    {
-        $task = $this->getTask();
-        $projects = $this->getProjectsForCurrentUser();
-        $roleTargets = $this->loadRequestableRoles((int) $task['project_id']);
-        $values = array(
-            'source_task_id' => (int) $task['id'],
-            'project_id' => (int) $task['project_id'],
-            'title' => t('Request regarding task #%d', $task['id']) . ': ' . $task['title'],
-        );
-        $params = array(
-            'title' => t('New Request'),
-            'projects' => $projects,
-            'categories' => RequestModel::getCategories(),
-            'priorities' => RequestModel::getPriorities(),
-            'values' => $values,
-            'errors' => array(),
-            'role_targets' => $roleTargets,
-            'source_task_id' => (int) $task['id'],
-            'fixed_project_id' => (int) $task['project_id'],
-        );
-        if ($this->request->isAjax()) {
-            return $this->response->html($this->template->render('RequestPlugin:request/create', $params));
-        }
-        return $this->response->html($this->helper->layout->app('RequestPlugin:request/create', $params));
-    }
-
-    public function save()
+public function save()
     {
         $values = $this->request->getValues();
         $userId = $this->userSession->getId();
@@ -122,6 +139,21 @@ class RequestController extends BaseController
         $errors = array();
         if (empty($values['title'])) {
             $errors['title'] = array(t('Title is required'));
+        }
+        if (empty($values['owner_role_id'])) {
+            $errors['owner_role_id'] = array(t('Role is required'));
+            $errors['assignee_id'] = array(t('Select a role (required)'));
+        }
+        $typeCode = !empty($values['request_type']) ? $values['request_type'] : 'other';
+        if (in_array($typeCode, array('issue', 'risk'), true)) {
+            $dims = $this->requestTypeModel->getDimensions($typeCode);
+            $impact = isset($values['impact']) && is_array($values['impact']) ? $values['impact'] : array();
+            foreach ($dims as $dim) {
+                if (empty($impact[$dim['code']])) {
+                    $errors['impact'] = array(t('All impact fields are required'));
+                    break;
+                }
+            }
         }
         if (empty($values['project_id'])) {
             $errors['project_id'] = array(t('Project is required'));
@@ -171,13 +203,80 @@ class RequestController extends BaseController
             return $this->response->html($this->helper->layout->app('RequestPlugin:request/create', $params));
         }
 
+
+        // Impact scores
+        $typeCode = !empty($values['request_type']) ? $values['request_type'] : 'other';
+        $impactSelected = isset($values['impact']) && is_array($values['impact']) ? $values['impact'] : array();
+        if (!empty($impactSelected)) {
+            $dims = $this->requestTypeModel->getDimensions($typeCode);
+            $levels = $this->requestTypeModel->getLevels();
+            $computed = $this->requestTypeModel->computeScore($dims, $levels, $impactSelected);
+            $values['score_total'] = $computed['total'];
+            $values['impact_rows'] = $computed['rows'];
+        }
+
+        // Append extra fields into description for non-issue types
+        $extraBits = array();
+        foreach ($values as $k => $v) {
+            if (strpos($k, 'extra_') === 0 && $v !== '' && $v !== null) {
+                $extraBits[] = str_replace('_', ' ', substr($k, 6)) . ': ' . $v;
+            }
+        }
+        if ($extraBits) {
+            $values['description'] = (isset($values['description']) ? $values['description'] . "\n\n" : '') . implode("\n", $extraBits);
+        }
+
         $id = $this->requestModel->create($values);
         if ($id) {
+            // Initial comment
+            if (!empty($values['initial_comment'])) {
+                $this->requestCommentModel->create($id, $userId, $values['initial_comment']);
+            }
+            // Attachment (max 10MB)
+            if (!empty($_FILES['attachment']) && is_uploaded_file($_FILES['attachment']['tmp_name'])) {
+                $file = $_FILES['attachment'];
+                $max = \Kanboard\Plugin\RequestPlugin\Model\RequestAttachmentModel::MAX_SIZE;
+                if ($file['size'] <= $max && $file['error'] === UPLOAD_ERR_OK) {
+                    $dir = DATA_DIR . DIRECTORY_SEPARATOR . 'files' . DIRECTORY_SEPARATOR . 'requests' . DIRECTORY_SEPARATOR . $id;
+                    if (!is_dir($dir)) {
+                        @mkdir($dir, 0755, true);
+                    }
+                    $safe = preg_replace('/[^a-zA-Z0-9._-]/', '_', $file['name']);
+                    $dest = $dir . DIRECTORY_SEPARATOR . $safe;
+                    if (@move_uploaded_file($file['tmp_name'], $dest)) {
+                        $this->requestAttachmentModel->create($id, $userId, $file['name'], $dest, isset($file['type']) ? $file['type'] : null, (int)$file['size']);
+                    }
+                }
+            }
             $this->flash->success(t('Request created successfully'));
-            return $this->response->redirect($this->helper->url->to('RequestController', 'show', array('plugin' => 'RequestPlugin', 'request_id' => $id)));
+
+            // Return path: from task → task details; from Requests module → request details
+            $returnTo = isset($values['return_to']) ? $values['return_to'] : '';
+            $sourceTaskId = !empty($values['source_task_id']) ? (int) $values['source_task_id'] : 0;
+            if ($returnTo === 'task' && $sourceTaskId > 0) {
+                $task = $this->taskFinderModel->getById($sourceTaskId);
+                $projectId = $task ? (int) $task['project_id'] : (!empty($values['project_id']) ? (int) $values['project_id'] : 0);
+                return $this->response->redirect($this->helper->url->to('TaskViewController', 'show', array(
+                    'task_id' => $sourceTaskId,
+                    'project_id' => $projectId,
+                )));
+            }
+
+            return $this->response->redirect($this->helper->url->to('RequestController', 'show', array(
+                'plugin' => 'RequestPlugin',
+                'request_id' => $id,
+            )));
         }
 
         $this->flash->failure(t('Unable to create request'));
+        $failTask = !empty($values['source_task_id']) ? (int) $values['source_task_id'] : 0;
+        if ($failTask > 0) {
+            $task = $this->taskFinderModel->getById($failTask);
+            return $this->response->redirect($this->helper->url->to('TaskViewController', 'show', array(
+                'task_id' => $failTask,
+                'project_id' => $task ? (int) $task['project_id'] : 0,
+            )));
+        }
         return $this->response->redirect($this->helper->url->to('RequestController', 'create', array('plugin' => 'RequestPlugin')));
     }
 
@@ -298,16 +397,81 @@ class RequestController extends BaseController
     public function convert()
     {
         $requestId = $this->request->getIntegerParam('request_id');
-        $taskId = $this->requestModel->convertToTask($requestId, $this->userSession->getId());
+        $rq = $this->requestModel->getById($requestId);
 
-        if ($taskId) {
-            $this->flash->success(t('Request converted to task'));
-            $rq = $this->requestModel->getById($requestId);
-            return $this->response->redirect($this->helper->url->to('TaskViewController', 'show', array('task_id' => $taskId, 'project_id' => $rq['project_id'])));
+        if (!$rq) {
+            return $this->response->html('<p class="alert alert-error">'.t('Request not found').'</p>');
         }
 
-        $this->flash->failure(t('Unable to convert request (maybe already converted)'));
-        return $this->response->redirect($this->helper->url->to('RequestController', 'show', array('plugin' => 'RequestPlugin', 'request_id' => $requestId)));
+        if (!empty($rq['linked_task_id'])) {
+            // Already converted — show link inside modal
+            $url = $this->helper->url->to('TaskViewController', 'show', array(
+                'task_id' => $rq['linked_task_id'],
+                'project_id' => $rq['project_id'],
+            ));
+            return $this->response->html(
+                '<p class="alert">'.t('Already converted to task').
+                ' <a href="'.$url.'" class="btn btn-blue">#'.(int)$rq['linked_task_id'].'</a></p>'
+            );
+        }
+
+        $projectId = (int) $rq['project_id'];
+        $project = $this->projectModel->getById($projectId);
+        if (empty($project)) {
+            return $this->response->html('<p class="alert alert-error">'.t('Project not found').'</p>');
+        }
+
+        $swimlanesList = $this->swimlaneModel->getList($projectId, false, true);
+        $columnsList = $this->columnModel->getList($projectId);
+        $firstColumnId = $this->columnModel->getFirstColumnId($projectId);
+        $firstSwimlaneId = !empty($swimlanesList) ? (int) key($swimlanesList) : 0;
+
+        $values = array(
+            'title' => $rq['title'],
+            'description' => !empty($rq['description']) ? $rq['description'] : '',
+            'project_id' => $projectId,
+            'owner_id' => !empty($rq['assignee_id']) ? (int) $rq['assignee_id'] : 0,
+            'owner_role_id' => !empty($rq['owner_role_id']) ? (int) $rq['owner_role_id'] : null,
+            'reference' => !empty($rq['reference']) ? $rq['reference'] : '',
+            'color_id' => $this->colorModel->getDefaultColor(),
+            'column_id' => $firstColumnId,
+            'swimlane_id' => $firstSwimlaneId,
+            'priority' => isset($project['priority_default']) ? (int) $project['priority_default'] : 2,
+            'category_id' => 0,
+        );
+
+        $_SESSION['request_convert_id'] = (int) $requestId;
+
+        $values = $this->hook->merge('controller:task:form:default', $values, array('default_values' => $values));
+        $values = $this->hook->merge('controller:task-creation:form:default', $values, array('default_values' => $values));
+
+        // IMPORTANT: same as TaskCreationController::show — fragment only for modal (no full layout)
+        return $this->response->html($this->template->render('task_creation/show', array(
+            'project' => $project,
+            'errors' => array(),
+            'values' => $values + array('project_id' => $projectId),
+            'columns_list' => $columnsList,
+            'users_list' => $this->projectUserRoleModel->getAssignableUsersList(
+                $projectId,
+                true,
+                false,
+                !empty($project['is_private']) && (int) $project['is_private'] === 1
+            ),
+            'categories_list' => $this->categoryModel->getList($projectId),
+            'swimlanes_list' => $swimlanesList,
+            'screenshot' => '',
+            'files' => array(),
+        )));
+    }
+
+    public function downloadAttachment()
+    {
+        $id = $this->request->getIntegerParam('attachment_id');
+        $row = $this->requestAttachmentModel->getById($id);
+        if (!$row || !is_file($row['path'])) {
+            return $this->messageModel->error(t('File not found'));
+        }
+        return $this->response->file($row['path'], true, $row['filename']);
     }
 
     public function complete()

@@ -16,6 +16,8 @@ class Plugin extends Base
 
         // Replace core Task helper so Assignee field = Role + Person (no duplicate core field)
         $this->helper->register('task', '\Kanboard\Plugin\HierarchicalRoles\Helper\HierarchicalTaskHelper');
+        // Enforce creator-or-virtual edit rule on all task updates
+        $this->helper->register('projectRole', '\Kanboard\Plugin\HierarchicalRoles\Helper\HierarchicalProjectRoleHelper');
 
         // Assets (both hook styles for compatibility)
         $this->hook->on('template:layout:css', array('template' => 'plugins/HierarchicalRoles/Asset/css/hr_context.css'));
@@ -85,7 +87,7 @@ class Plugin extends Base
 
         // Persist owner_role_id only – never write owner_role_key (not a DB column)
         $stripRoleKey = function (array &$values) {
-            unset($values['owner_role_key'], $values['hr_role_key'], $values['hr_owner_role_key']);
+            unset($values['owner_role_key'], $values['hr_role_key'], $values['hr_owner_role_key'], $values['files'], $values['screenshot'], $values['another_task'], $values['duplicate_multiple_projects']);
             if (isset($_POST['owner_role_id']) && $_POST['owner_role_id'] !== '') {
                 $values['owner_role_id'] = (int) $_POST['owner_role_id'];
             } elseif (!empty($_POST['owner_role_key']) && strpos($_POST['owner_role_key'], ':') !== false) {
@@ -98,6 +100,35 @@ class Plugin extends Base
         };
         $this->hook->on('model:task:creation:prepare', $stripRoleKey);
         $this->hook->on('model:task:modification:prepare', $stripRoleKey);
+
+        // Task edit restriction: only creator or is_virtual=1 (documented in canEditTaskContent)
+        $this->hook->on('model:task:modification:prepare', function (array &$values) {
+            $taskId = 0;
+            if (!empty($values['id'])) {
+                $taskId = (int) $values['id'];
+            } elseif (!empty($_POST['id'])) {
+                $taskId = (int) $_POST['id'];
+            } elseif (isset($this->request)) {
+                $taskId = (int) $this->request->getIntegerParam('task_id', 0);
+            }
+            if ($taskId <= 0) {
+                return;
+            }
+            $task = $this->taskFinderModel->getById($taskId);
+            if (!$task) {
+                return;
+            }
+            $helper = new \Kanboard\Plugin\HierarchicalRoles\Helper\HierarchicalRoleHelper($this->container);
+            if (!$helper->canEditTaskContent($task)) {
+                throw new \RuntimeException(t('Only the task creator or a Virtual role may edit this task'));
+            }
+        });
+
+        // Hide Edit action when not allowed
+        $this->template->hook->attach('template:task:sidebar:actions', 'HierarchicalRoles:task/restrict_edit');
+        $this->template->hook->attach('template:task:details:first-column', 'HierarchicalRoles:task/restrict_edit');
+        $this->template->hook->attach('template:task:show:before-description', 'HierarchicalRoles:task/restrict_edit');
+
 
 
     }

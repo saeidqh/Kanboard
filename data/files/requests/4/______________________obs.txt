@@ -1,0 +1,65 @@
+SELECT 
+    hr.Id,
+    hr.FirstName,
+    hr.LastName,
+    hr.NationalCode,
+    hr.CompanyIDRef,
+    p.companyName AS CompanyName,          -- اسم شرکت
+    hr.ObsIDRef AS Current_ObsIDRef,
+    matched.selected_obsId AS New_ObsIDRef,
+    matched.obsTitle AS PositionTitle      -- اسم پست
+FROM automation_table_human_resource_copy2 hr
+INNER JOIN (
+    SELECT 
+        hr2.Id,
+        MIN(o.obsId) AS selected_obsId,
+        SUBSTRING_INDEX(
+            GROUP_CONCAT(o.obsTitle ORDER BY o.obsId ASC SEPARATOR '||'),
+            '||', 1
+        ) AS obsTitle                     -- عنوان مربوط به کوچک‌ترین obsId
+    FROM automation_table_human_resource hr2
+    INNER JOIN user_table_user u 
+        ON u.nationalCode = hr2.NationalCode
+    INNER JOIN user_table_user_obs uo 
+        ON uo.UserIDRef = u.UserID 
+        AND uo.isActive = 1
+    INNER JOIN obs_table_obs_new o 
+        ON o.obsId = uo.OBSCategory3IDRef 
+        AND o.companyIdRef = hr2.CompanyIDRef
+    INNER JOIN automation_table_position_type pt 
+        ON pt.PositionTypeID = o.positionTypeIdRef 
+        AND pt.IsManagerial = 1
+    WHERE hr2.NationalCode IS NOT NULL
+      AND hr2.CompanyIDRef IS NOT NULL
+    GROUP BY hr2.Id
+) AS matched ON matched.Id = hr.Id
+LEFT JOIN obs_table_person p 
+    ON p.PersonID = hr.CompanyIDRef;
+
+
+============================================
+
+UPDATE automation_table_human_resource hr
+INNER JOIN (
+    SELECT 
+        hr2.Id,
+        MIN(o.obsId) AS selected_obsId   -- اگر چند تا پیدا شد، کوچک‌ترین obsId رو برمی‌داره
+    FROM automation_table_human_resource hr2
+    INNER JOIN user_table_user u 
+        ON u.nationalCode = hr2.NationalCode
+    INNER JOIN user_table_user_obs uo 
+        ON uo.UserIDRef = u.UserID 
+        AND uo.isActive = 1
+    INNER JOIN obs_table_obs_new o 
+        ON o.obsId = uo.OBSCategory3IDRef 
+        AND o.companyIdRef = hr2.CompanyIDRef
+    INNER JOIN automation_table_position_type pt 
+        ON pt.PositionTypeID = o.positionTypeIdRef 
+        AND pt.IsManagerial = 1
+    WHERE hr2.NationalCode IS NOT NULL
+      AND hr2.CompanyIDRef IS NOT NULL
+    GROUP BY hr2.Id
+) AS matched ON matched.Id = hr.Id
+SET hr.ObsIDRef = matched.selected_obsId;
+
+==================================
