@@ -26,24 +26,30 @@ class HierarchicalTaskHelper extends TaskHelper
         $projectId = isset($values['project_id']) ? (int) $values['project_id'] : 0;
         $userId = (int) $this->userSession->getId();
 
-        $roleTargets = array();
-        try {
-            // Do NOT use isset() on Kanboard magic helpers – it returns false even when registered
-            $h = new HierarchicalRoleHelper($this->container);
-            $roleTargets = $h->getAssignableRoleTargets($userId, $projectId ?: null);
-            if (empty($roleTargets) && $projectId) {
-                $roleTargets = $h->getAssignableRoleTargets($userId, null);
-            }
-        } catch (\Exception $e) {
-            if (function_exists('error_log')) {
-                error_log('HierarchicalTaskHelper: ' . $e->getMessage());
-            }
-            $roleTargets = array();
+        $h = new HierarchicalRoleHelper($this->container);
+        $ctx = $h->getActiveContext();
+        $actingKey = null;
+        if (!empty($ctx['mode']) && $ctx['mode'] === 'role' && !empty($ctx['project_id']) && !empty($ctx['role_id'])) {
+            $actingKey = (int) $ctx['project_id'] . ':' . (int) $ctx['role_id'];
         }
 
-        // True fallback only if we still have nothing AND user has no org role structure
-        // Still show the role UI (empty option message) rather than core free-form assignee
-        // unless helper completely failed and we prefer core for usability for admins without tree
+        $roleTargets = array();
+        try {
+            // All-context with multiple roles: targets stay empty until "Create as role" is chosen (AJAX)
+            $actingOptions = $h->getActingRoleOptions($userId);
+            if ($actingKey) {
+                $roleTargets = $h->getAssignableRoleTargetsForContext($userId, $actingKey);
+            } elseif (count($actingOptions) === 1) {
+                $onlyKey = array_keys($actingOptions)[0];
+                $actingKey = $onlyKey;
+                $roleTargets = $h->getAssignableRoleTargetsForContext($userId, $onlyKey);
+            } else {
+                // multiple roles + All → empty list; JS fills after selection
+                $roleTargets = array();
+            }
+        } catch (\Exception $e) {
+            $roleTargets = array();
+        }
 
         $selectedRoleKey = '';
         $selectedUserId = isset($values['owner_id']) ? (int) $values['owner_id'] : 0;
@@ -63,7 +69,45 @@ class HierarchicalTaskHelper extends TaskHelper
             array('plugin' => 'HierarchicalRoles')
         );
 
-        $html = '<div class="hr-task-role-assignee">';
+        $html = '<div class="hr-task-role-assignee" id="hr-task-role-assignee-box">';
+        $actingOptions = $h->getActingRoleOptions($userId);
+        $activeCtx = $h->getActiveContext();
+        $needActing = empty($activeCtx['mode']) || $activeCtx['mode'] !== 'role';
+        $assignableUrl = $this->helper->url->href('HierarchicalRoleController', 'assignableTargets', array('plugin' => 'HierarchicalRoles'));
+
+        $roleTargets = array();
+
+        if ($needActing && count($actingOptions) === 1) {
+            $onlyKey = (string) array_keys($actingOptions)[0];
+            $html .= '<input type="hidden" name="hr_acting_as" id="hr-acting-as" value="'
+                . htmlspecialchars($onlyKey, ENT_QUOTES, 'UTF-8')
+                . '" data-assignable-url="' . htmlspecialchars($assignableUrl, ENT_QUOTES, 'UTF-8') . '">';
+            // single role: server-side load once
+            try {
+                $roleTargets = $h->getAssignableRoleTargetsForContext($userId, $onlyKey);
+            } catch (\Exception $e) {
+                $roleTargets = array();
+            }
+        } elseif ($needActing && count($actingOptions) > 1) {
+            $html .= '<div class="hr-acting-as-box">';
+            $html .= '<label for="hr-acting-as">' . t('Create as role') . ' *</label>';
+            $html .= '<select id="hr-acting-as" name="hr_acting_as" required class="hr-acting-as"';
+            $html .= ' data-assignable-url="' . htmlspecialchars($assignableUrl, ENT_QUOTES, 'UTF-8') . '">';
+            $html .= '<option value="">— ' . t('Select your role for this task') . ' —</option>';
+            foreach ($actingOptions as $ak => $alabel) {
+                $html .= '<option value="' . htmlspecialchars((string) $ak, ENT_QUOTES, 'UTF-8') . '">'
+                    . htmlspecialchars($alabel, ENT_QUOTES, 'UTF-8') . '</option>';
+            }
+            $html .= '</select></div>';
+            $roleTargets = array(); // CRITICAL: empty until AJAX for selected acting role
+        } elseif ($actingKey) {
+            try {
+                $roleTargets = $h->getAssignableRoleTargetsForContext($userId, $actingKey);
+            } catch (\Exception $e) {
+                $roleTargets = array();
+            }
+        }
+
         $html .= '<div class="hr-role-user-row">';
 
         // Role + Project
@@ -74,9 +118,7 @@ class HierarchicalTaskHelper extends TaskHelper
         $html .= ' data-users-url="' . htmlspecialchars($usersUrl, ENT_QUOTES, 'UTF-8') . '">';
         $html .= '<option value="">— ' . t('Select role') . ' —</option>';
 
-        if (empty($roleTargets)) {
-            $html .= '<option value="" disabled>' . t('No assignable roles – check org structure') . '</option>';
-        } else {
+        if (!empty($roleTargets)) {
             foreach ($roleTargets as $key => $t) {
                 $sel = ($selectedRoleKey === $key) ? ' selected' : '';
                 $vacant = !empty($t['is_vacant']) ? '1' : '0';

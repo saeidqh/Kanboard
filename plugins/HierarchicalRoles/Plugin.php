@@ -32,10 +32,12 @@ class Plugin extends Base
         // Routes for context + AJAX users
         $this->route->addRoute('/hr/context', 'HierarchicalRoleController', 'setContext', 'HierarchicalRoles');
         $this->route->addRoute('/hr/users-in-role', 'HierarchicalRoleController', 'usersInRole', 'HierarchicalRoles');
+        $this->route->addRoute('/hr/assignable-targets', 'HierarchicalRoleController', 'assignableTargets', 'HierarchicalRoles');
 
-        // Context bar on board / dashboard
-        $this->template->hook->attach('template:project-header:view-switcher-before', 'HierarchicalRoles:context/bar');
-        $this->template->hook->attach('template:dashboard:show:before-sidebar', 'HierarchicalRoles:context/bar');
+        // Single Role+Project switcher replaces core project selector in header
+        $this->template->setTemplateOverride('header/board_selector', 'HierarchicalRoles:header/board_selector');
+        // Always show our switcher even when board_selector list is empty
+        $this->template->hook->attach('template:layout:top', 'HierarchicalRoles:header/context_force');
 
         // Override core model: assignable users + project user lists (search filters)
         $this->container['projectUserRoleModel'] = $this->container->factory(function ($c) {
@@ -60,21 +62,35 @@ class Plugin extends Base
         $this->hook->on('formatter:board:query', function (\PicoDb\Table &$query) use ($container) {
             $helper = new HierarchicalRoleHelper($container);
             $ctx = $helper->getActiveContext();
-            if (!empty($ctx['mode']) && $ctx['mode'] === 'all') {
-                // Default: show tasks across all roles of the user
-                $helper->applyBoardVisibilityAllContexts($query);
+            $projectId = 0;
+            if (isset($container['request'])) {
+                $projectId = (int) $container['request']->getIntegerParam('project_id', 0);
+            }
+            if (!empty($ctx['mode']) && $ctx['mode'] === 'role' && !empty($ctx['role_id'])) {
+                // Specific Role + Project cartable
+                $helper->applyBoardVisibilityRoleContext(
+                    $query,
+                    !empty($ctx['project_id']) ? (int) $ctx['project_id'] : $projectId,
+                    (int) $ctx['role_id']
+                );
             } else {
-                $projectId = null;
-                if (isset($container['request'])) {
-                    $projectId = (int) $container['request']->getIntegerParam('project_id', 0) ?: null;
-                }
-                $helper->applyBoardVisibilityToQuery($query, $projectId);
+                // Default All: every role/project of the user
+                $helper->applyBoardVisibilityAllContexts($query);
             }
         });
 
         $this->hook->on('pagination:dashboard:task:query', function (\PicoDb\Table &$query) use ($container) {
             $helper = new HierarchicalRoleHelper($container);
-            $helper->applyBoardVisibilityToQuery($query, null);
+            $ctx = $helper->getActiveContext();
+            if (!empty($ctx['mode']) && $ctx['mode'] === 'role' && !empty($ctx['role_id'])) {
+                $helper->applyBoardVisibilityRoleContext(
+                    $query,
+                    !empty($ctx['project_id']) ? (int) $ctx['project_id'] : 0,
+                    (int) $ctx['role_id']
+                );
+            } else {
+                $helper->applyBoardVisibilityAllContexts($query);
+            }
         });
 
         // Project menu entry
@@ -136,6 +152,14 @@ class Plugin extends Base
     public function onStartup()
     {
         Translator::load($this->languageModel->getCurrentLanguage(), __DIR__ . '/Locale');
+    }
+
+    public function getApplicationAccess()
+    {
+        // Allow any logged-in user to switch Role+Project context and AJAX helpers
+        return array(
+            'HierarchicalRoleController' => 'app-user',
+        );
     }
 
     public function getPluginName()

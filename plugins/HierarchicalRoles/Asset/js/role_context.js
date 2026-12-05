@@ -1,167 +1,140 @@
 /**
- * HierarchicalRoles v4 – Role Context + Cascading Role→User
- * External file only (CSP-safe, no inline scripts)
+ * HierarchicalRoles – CSP-safe (no inline handlers)
  */
 (function () {
   'use strict';
 
-  function qs(sel, ctx) { return (ctx || document).querySelector(sel); }
-  function qsa(sel, ctx) { return Array.prototype.slice.call((ctx || document).querySelectorAll(sel)); }
-
-  function initContextSwitcher() {
-    var sel = qs('#hr-context-select');
-    if (!sel) return;
+  function bindContextSelect(sel) {
+    if (!sel || sel._hrCtxBound) return;
+    sel._hrCtxBound = true;
     sel.addEventListener('change', function () {
-      var form = qs('#hr-context-form');
-      var hidden = qs('#hr-context-value');
-      if (hidden) hidden.value = sel.value;
+      var form = sel.form || document.getElementById('hr-context-form') || document.getElementById('hr-context-form-force');
       if (form) form.submit();
     });
   }
 
-  function syncRoleMeta(roleSelect) {
-    var opt = roleSelect.options[roleSelect.selectedIndex];
-    var row = roleSelect.closest('.hr-role-user-row') || roleSelect.parentElement;
-    var roleIdInput = qs('#hr-owner-role-id', row) || qs('#hr-owner-role-id');
-    var hint = qs('#hr-vacant-hint', row) || qs('.hr-vacant-hint', row);
-    if (roleIdInput) {
-      roleIdInput.value = (opt && opt.getAttribute('data-role-id')) ? opt.getAttribute('data-role-id') : '';
-    }
-    if (hint) {
-      var vacant = opt && opt.getAttribute('data-vacant') === '1';
-      hint.style.display = vacant ? 'block' : 'none';
-    }
-  }
-
-  function loadUsersForSelect(roleSelect) {
-    var userSelectId = roleSelect.getAttribute('data-user-select');
-    var userSelect = userSelectId ? qs('#' + userSelectId) : null;
-    if (!userSelect) {
-      var row = roleSelect.closest('.hr-role-user-row');
-      if (row) userSelect = qs('.hr-user-select', row);
-    }
-    if (!userSelect) return;
-
-    syncRoleMeta(roleSelect);
-
-    var key = roleSelect.value;
-    if (!key) {
-      userSelect.innerHTML = '<option value="">—</option>';
-      userSelect.disabled = true;
+  function placeForceSwitcher() {
+    var src = document.getElementById('hr-context-force-src');
+    if (!src) return;
+    if (document.getElementById('hr-header-context')) {
+      src.parentNode && src.parentNode.removeChild(src);
       return;
     }
-
-    var roleId = key.indexOf(':') >= 0 ? key.split(':')[1] : key;
-    var endpoint = roleSelect.getAttribute('data-users-url') || '';
-    if (!endpoint) {
-      endpoint = '?controller=HierarchicalRoleController&action=usersInRole&plugin=HierarchicalRoles';
+    var box = document.querySelector('header .board-selector-container');
+    if (!box) {
+      var header = document.querySelector('header');
+      if (!header) return;
+      box = document.createElement('div');
+      box.className = 'board-selector-container';
+      var menus = header.querySelector('.menus-container');
+      if (menus) header.insertBefore(box, menus);
+      else header.appendChild(box);
     }
-
-    userSelect.disabled = true;
-    userSelect.innerHTML = '<option value="">...</option>';
-
-    var url = endpoint + (endpoint.indexOf('?') >= 0 ? '&' : '?') + 'role_id=' + encodeURIComponent(roleId);
-    // CSRF token if present
-    var csrf = qs('input[name=csrf_token]');
-    if (csrf && csrf.value) {
-      url += '&csrf_token=' + encodeURIComponent(csrf.value);
+    box.innerHTML = '';
+    while (src.firstChild) box.appendChild(src.firstChild);
+    if (src.parentNode) src.parentNode.removeChild(src);
+    var forceSel = document.getElementById('hr-context-select-force');
+    if (forceSel) {
+      forceSel.id = 'hr-context-select';
+      bindContextSelect(forceSel);
     }
+  }
 
-    fetch(url, {
-      credentials: 'same-origin',
-      headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
-    })
+  function loadTargetsForActing(actingKey, url, roleSel) {
+    if (!roleSel) return;
+    roleSel.innerHTML = '<option value="">Loading…</option>';
+    var userSel = document.getElementById('form-owner_id');
+    if (userSel) userSel.innerHTML = '<option value="0">— Select a role first —</option>';
+    var hidden = document.getElementById('hr-owner-role-id');
+    if (hidden) hidden.value = '';
+    if (!actingKey || !url) {
+      roleSel.innerHTML = '<option value="">— Select role —</option>';
+      return;
+    }
+    var full = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'acting=' + encodeURIComponent(actingKey) + '&_=' + Date.now();
+    fetch(full, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
       .then(function (r) { return r.json(); })
       .then(function (data) {
-        userSelect.innerHTML = '';
-        if (!data || !data.users || data.users.length === 0) {
-          var opt = document.createElement('option');
-          opt.value = '0';
-          opt.textContent = (data && data.vacant) ? '(vacant role – assign to role)' : '(no users)';
-          userSelect.appendChild(opt);
-        } else {
-          var empty = document.createElement('option');
-          empty.value = '';
-          empty.textContent = '— Select person —';
-          userSelect.appendChild(empty);
-          data.users.forEach(function (u) {
-            var o = document.createElement('option');
-            o.value = u.id;
-            o.textContent = u.name;
-            userSelect.appendChild(o);
-          });
+        var targets = (data && data.targets) ? data.targets : [];
+        var html = '<option value="">— Select role —</option>';
+        for (var i = 0; i < targets.length; i++) {
+          var t = targets[i];
+          html += '<option value="' + (t.key || '') + '" data-role-id="' + (t.role_id || '') +
+            '" data-project-id="' + (t.project_id || '') + '" data-vacant="' + (t.is_vacant ? '1' : '0') + '">' +
+            (t.label || '') + '</option>';
         }
-        userSelect.disabled = false;
+        if (!targets.length) html += '<option value="" disabled>No subordinate roles</option>';
+        roleSel.innerHTML = html;
       })
-      .catch(function (err) {
-        userSelect.innerHTML = '<option value="">Error loading users</option>';
-        userSelect.disabled = false;
-        if (window.console) console.warn('HR usersInRole error', err);
+      .catch(function () {
+        roleSel.innerHTML = '<option value="">— Error —</option>';
       });
   }
 
-  function initRoleUserCascade(root) {
+  function bindActingAs(root) {
     root = root || document;
-    qsa('.hr-role-select', root).forEach(function (roleSelect) {
-      if (roleSelect._hrBound) return;
-      roleSelect._hrBound = true;
-      roleSelect.addEventListener('change', function () {
-        loadUsersForSelect(roleSelect);
-      });
-      if (roleSelect.value) loadUsersForSelect(roleSelect);
+    var acting = document.getElementById('hr-acting-as') || (root.querySelector && root.querySelector('select.hr-acting-as'));
+    var roleSel = document.getElementById('hr-task-role-select');
+    if (!acting || !roleSel || acting._hrActingBound) return;
+    acting._hrActingBound = true;
+    var url = acting.getAttribute('data-assignable-url') || '';
+    if (acting.tagName === 'SELECT') {
+      acting.addEventListener('change', function () { loadTargetsForActing(acting.value || '', url, roleSel); });
+    } else {
+      loadTargetsForActing(acting.value || '', url, roleSel);
+    }
+  }
+
+  function bindRoleCascade() {
+    var roleSel = document.getElementById('hr-task-role-select');
+    if (!roleSel || roleSel._hrCascadeBound) return;
+    roleSel._hrCascadeBound = true;
+    roleSel.addEventListener('change', function () {
+      var opt = roleSel.options[roleSel.selectedIndex];
+      var rid = opt ? opt.getAttribute('data-role-id') : '';
+      var hidden = document.getElementById('hr-owner-role-id');
+      if (hidden) hidden.value = rid || '';
+      var usersUrl = roleSel.getAttribute('data-users-url');
+      var userSel = document.getElementById(roleSel.getAttribute('data-user-select') || 'form-owner_id');
+      if (!usersUrl || !userSel) return;
+      userSel.innerHTML = '<option value="0">Loading…</option>';
+      if (!rid) {
+        userSel.innerHTML = '<option value="0">— Select a role first —</option>';
+        return;
+      }
+      var u = usersUrl + (usersUrl.indexOf('?') >= 0 ? '&' : '?') + 'role_id=' + encodeURIComponent(rid);
+      fetch(u, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          var users = (data && data.users) ? data.users : [];
+          var html = '<option value="0">— Select person —</option>';
+          users.forEach(function (x) {
+            html += '<option value="' + x.id + '">' + (x.name || ('#' + x.id)) + '</option>';
+          });
+          if (!users.length) html = '<option value="0">— Vacant role —</option>';
+          userSel.innerHTML = html;
+        })
+        .catch(function () { userSel.innerHTML = '<option value="0">— Error —</option>'; });
     });
   }
 
   function boot() {
-    initContextSwitcher();
-    initRoleUserCascade(document);
-    hideDefaultAssigneeFields();
-    syncTaskRoleId();
-    var rs = document.getElementById('hr-task-role-select');
-    if (rs && !rs._hrRoleIdBound) {
-      rs._hrRoleIdBound = true;
-      rs.addEventListener('change', syncTaskRoleId);
-    }
+    placeForceSwitcher();
+    bindContextSelect(document.getElementById('hr-context-select'));
+    bindContextSelect(document.getElementById('hr-context-select-force'));
+    bindActingAs(document);
+    bindRoleCascade();
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot);
-  } else {
-    boot();
+  if (window.jQuery) {
+    jQuery(document).on('ajaxComplete', function () { setTimeout(boot, 40); });
   }
-
-  // Re-init when Kanboard opens a modal (AJAX)
-  document.addEventListener('click', function () {
-    setTimeout(function () { initRoleUserCascade(document); }, 300);
-  });
-
-
-  function hideDefaultAssigneeFields() {
-    var our = document.getElementById('form-owner_id');
-    if (!our || !our.classList.contains('hr-user-select')) return;
-    var selects = document.querySelectorAll('select[name="owner_id"]');
-    for (var i = 0; i < selects.length; i++) {
-      if (selects[i] === our) continue;
-      var wrap = selects[i].closest('.form-group') || selects[i].parentElement;
-      if (wrap) wrap.style.display = 'none';
-      selects[i].removeAttribute('name');
-      selects[i].disabled = true;
-    }
+  document.addEventListener('DOMContentLoaded', boot);
+  setTimeout(boot, 100);
+  setTimeout(boot, 500);
+  if (window.MutationObserver) {
+    document.addEventListener('DOMContentLoaded', function () {
+      new MutationObserver(function () { setTimeout(boot, 40); }).observe(document.body, { childList: true, subtree: true });
+    });
   }
-
-  function syncTaskRoleId() {
-    var roleSel = document.getElementById('hr-task-role-select');
-    var roleIdInput = document.getElementById('hr-owner-role-id');
-    var hint = document.getElementById('hr-vacant-hint');
-    if (!roleSel || !roleIdInput) return;
-    var opt = roleSel.options[roleSel.selectedIndex];
-    roleIdInput.value = (opt && opt.getAttribute('data-role-id')) ? opt.getAttribute('data-role-id') : '';
-    if (hint) {
-      hint.style.display = (opt && opt.getAttribute('data-vacant') === '1') ? 'block' : 'none';
-    }
-  }
-
-  window.HR = window.HR || {};
-  window.HR.initRoleUserCascade = initRoleUserCascade;
-  window.HR.loadUsersForSelect = loadUsersForSelect;
 })();
