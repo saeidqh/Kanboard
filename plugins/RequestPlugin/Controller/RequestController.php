@@ -15,8 +15,14 @@ class RequestController extends BaseController
     public function inbox()
     {
         $userId = $this->userSession->getId();
-        $inbox = $this->requestModel->enrichList($this->requestModel->getInbox($userId));
-        $sent = $this->requestModel->enrichList($this->requestModel->getSent($userId));
+        $ctx = array('mode' => 'all');
+        try {
+            $ctx = $this->helper->hierarchicalRoleHelper->getActiveContext();
+        } catch (\Exception $e) {
+            $ctx = array('mode' => 'all');
+        }
+        $inbox = $this->requestModel->enrichList($this->requestModel->getInboxForContext($userId, $ctx));
+        $sent = $this->requestModel->enrichList($this->requestModel->getSentForContext($userId, $ctx));
 
         $this->response->html($this->helper->layout->app('RequestPlugin:request/list', array(
             'title' => t('Requests'),
@@ -95,6 +101,14 @@ class RequestController extends BaseController
 
         $sourceTaskId = $this->request->getIntegerParam('task_id', 0);
         $projectId = $this->request->getIntegerParam('project_id', 0);
+        if ($projectId <= 0) {
+            try {
+                $ctx = $this->helper->hierarchicalRoleHelper->getActiveContext();
+                if (!empty($ctx['mode']) && $ctx['mode'] === 'role' && !empty($ctx['project_id'])) {
+                    $projectId = (int) $ctx['project_id'];
+                }
+            } catch (\Exception $e) {}
+        }
         $projects = $this->getProjectsForCurrentUser();
         $roleTargets = $this->loadRequestableRoles($projectId ?: null);
 

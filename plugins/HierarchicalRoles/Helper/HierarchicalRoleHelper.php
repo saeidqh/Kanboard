@@ -361,16 +361,18 @@ class HierarchicalRoleHelper extends Base
             if (!$role) {
                 continue;
             }
-            $project = $this->projectModel->getById((int) $a['project_id']);
+            // Canonical project is the ROLE definition project_id (assignment may be stale/wrong)
+            $projectId = !empty($role['project_id']) ? (int) $role['project_id'] : (int) $a['project_id'];
+            $project = $this->projectModel->getById($projectId);
             $result[] = array(
                 'role_id'      => (int) $a['role_id'],
-                'project_id'   => (int) $a['project_id'],
+                'project_id'   => $projectId,
                 'title'        => $role['title'],
                 'level'        => (int) $role['level'],
                 'is_virtual'   => !empty($role['is_virtual']),
                 'can_forward'  => !empty($role['can_forward']),
-                'project_name' => $project ? $project['name'] : ('#' . $a['project_id']),
-                'label'        => ($project ? $project['name'] : 'P' . $a['project_id']) . ' · ' . $role['title'],
+                'project_name' => $project ? $project['name'] : ('#' . $projectId),
+                'label'        => ($project ? $project['name'] : 'P' . $projectId) . ' · ' . $role['title'],
             );
         }
         return $result;
@@ -449,62 +451,8 @@ class HierarchicalRoleHelper extends Base
                 continue;
             }
             $myRoleId = (int) $ctx['role_id'];
-            $projectId = (int) $ctx['project_id'];
-
-            // 1) Virtual role → can assign to ANY role in the same project (no hierarchy limit)
-            if (!empty($ctx['is_virtual'])) {
-                $allInProject = $roleModel->getAllByProject($projectId);
-                foreach ($allInProject as $r) {
-                    $allowedRoleIds[] = (int) $r['id'];
-                }
-            } else {
-                // Non-virtual rule:
-                // - Always include DIRECT children
-                // - If a child is VACANT, recurse into its children
-                // - If a child HAS people, include it and STOP (do not go deeper)
-                // Example: a->b(has), c(vacant)->f(has), g(vacant)->h,j(has)
-                //   visible: b,c,d,f,g,h,j
-                $allowedRoleIds = array_merge(
-                    $allowedRoleIds,
-                    $this->collectAssignableThroughVacant($myRoleId, $roleModel, $roleUserModel)
-                );
-            }
-
-            // 2) CROSS-PROJECT: only when my role is marked is_canonical = 1 (Holding)
-            $roleRow = $roleModel->getById($myRoleId);
-            $isHoldingRole = $roleRow && !empty($roleRow['is_canonical']);
-
-            if ($isHoldingRole) {
-                $related = $this->db->table(HierarchicalRoleModel::TABLE)
-                    ->eq('related_role_id', $myRoleId)
-                    ->findAll();
-                foreach ($related as $r) {
-                    $rid = (int) $r['id'];
-                    $allowedRoleIds[] = $rid;
-                    // Same vacant-walk under the mirrored role
-                    $allowedRoleIds = array_merge(
-                        $allowedRoleIds,
-                        $this->collectAssignableThroughVacant($rid, $roleModel, $roleUserModel)
-                    );
-                }
-
-                try {
-                    if ($this->db->getConnection()->query("SHOW TABLES LIKE 'plugin_role_mappings'")->fetch()) {
-                        $maps = $this->db->table('plugin_role_mappings')
-                            ->eq('holding_role_id', $myRoleId)
-                            ->findAll();
-                        foreach ($maps as $m) {
-                            $rid = (int) $m['project_role_id'];
-                            $allowedRoleIds[] = $rid;
-                            $allowedRoleIds = array_merge(
-                                $allowedRoleIds,
-                                $this->collectAssignableThroughVacant($rid, $roleModel, $roleUserModel)
-                            );
-                        }
-                    }
-                } catch (\Exception $e) {
-                }
-            }
+            // Same rules as Create-as-role / Forward / Request: vacant-walk + canonical related
+            $allowedRoleIds = array_merge($allowedRoleIds, $this->collectTargetsForActingRole($myRoleId));
         }
 
         $allowedRoleIds = array_values(array_unique(array_map('intval', $allowedRoleIds)));
@@ -602,6 +550,100 @@ class HierarchicalRoleHelper extends Base
      *
      * @return int[] role ids
      */
+
+    /**
+     * Core org-structure visibility for ONE acting role (used everywhere):
+     *  1) is_virtual=1 → all roles in that role's project
+     *  2) else → vacant-walk downward from this role only
+     *     - include each direct child
+     *     - if child vacant → also include its subtree the same way
+     *     - if child has people → include child, do NOT go deeper
+     *  3) if is_canonical=1 → also include roles with related_role_id = this role
+     *     (+ vacant-walk under each related), and plugin_role_mappings
+     *
+     * Never merges other posts the user holds – only THIS roleId.
+     *
+     * @return int[] role ids
+     */
+    public function collectTargetsForActingRole($roleId)
+    {
+        $roleId = (int) $roleId;
+        if ($roleId <= 0) {
+            return array();
+        }
+
+        $roleModel = new HierarchicalRoleModel($this->container);
+        $roleUserModel = new HierarchicalRoleUserModel($this->container);
+        $roleRow = $roleModel->getById($roleId);
+        if (!$roleRow) {
+            return array();
+        }
+
+        $allowed = array();
+        $projectId = (int) $roleRow['project_id'];
+
+        // 1) Virtual
+        if (!empty($roleRow['is_virtual'])) {
+            $allInProject = $roleModel->getAllByProject($projectId);
+            foreach ($allInProject as $r) {
+                $rid = (int) $r['id'];
+                if ($rid !== $roleId) {
+                    $allowed[] = $rid;
+                }
+            }
+            return array_values(array_unique($allowed));
+        }
+
+        // 2) Vacant-walk under this role only
+        $allowed = array_merge(
+            $allowed,
+            $this->collectAssignableThroughVacant($roleId, $roleModel, $roleUserModel)
+        );
+
+        // 3) Canonical / Holding → related roles in other projects
+        if (!empty($roleRow['is_canonical'])) {
+            $related = $this->db->table(HierarchicalRoleModel::TABLE)
+                ->eq('related_role_id', $roleId)
+                ->findAll();
+            foreach ($related as $r) {
+                $rid = (int) $r['id'];
+                $allowed[] = $rid;
+                $allowed = array_merge(
+                    $allowed,
+                    $this->collectAssignableThroughVacant($rid, $roleModel, $roleUserModel)
+                );
+            }
+
+            try {
+                if ($this->db->getConnection()->query("SHOW TABLES LIKE 'plugin_role_mappings'")->fetch()) {
+                    $maps = $this->db->table('plugin_role_mappings')
+                        ->eq('holding_role_id', $roleId)
+                        ->findAll();
+                    foreach ($maps as $m) {
+                        $rid = (int) $m['project_role_id'];
+                        if ($rid <= 0) {
+                            continue;
+                        }
+                        $allowed[] = $rid;
+                        $allowed = array_merge(
+                            $allowed,
+                            $this->collectAssignableThroughVacant($rid, $roleModel, $roleUserModel)
+                        );
+                    }
+                }
+            } catch (\Exception $e) {
+            }
+        }
+
+        $allowed = array_values(array_unique(array_map('intval', $allowed)));
+        // never include self
+        $allowed = array_values(array_filter($allowed, function ($id) use ($roleId) {
+            return (int) $id !== (int) $roleId;
+        }));
+
+        return $allowed;
+    }
+
     protected function collectAssignableThroughVacant($rootRoleId, HierarchicalRoleModel $roleModel, HierarchicalRoleUserModel $roleUserModel)
     {
         $result = array();
@@ -704,21 +746,81 @@ class HierarchicalRoleHelper extends Base
      * Active context of the current user (or null = "All")
      * Stored in session for now; can later move to plugin_user_role_context table.
      */
+
+    /**
+     * Roles the user can "act as" (for create task/request when context is All)
+     */
+    public function getActingRoleOptions($userId = null)
+    {
+        $contexts = $this->getUserRoleContexts($userId);
+        $out = array();
+        foreach ($contexts as $ctx) {
+            $key = (int)$ctx['project_id'] . ':' . (int)$ctx['role_id'];
+            $out[$key] = $ctx['label'];
+        }
+        return $out;
+    }
+
+    /**
+     * Assignable role targets limited by active context (or explicit acting role key "project:role")
+     */
+    public function getAssignableRoleTargetsForContext($userId = null, $actingKey = null)
+    {
+        $userId = $userId === null ? (int) $this->userSession->getId() : (int) $userId;
+        $rootRoleId = null;
+
+        if ($actingKey && $actingKey !== 'all' && strpos($actingKey, ':') !== false) {
+            $parts = explode(':', $actingKey, 2);
+            $rootRoleId = (int) $parts[1];
+        } else {
+            $ctx = $this->getActiveContext();
+            if (!empty($ctx['mode']) && $ctx['mode'] === 'role' && !empty($ctx['role_id'])) {
+                $rootRoleId = (int) $ctx['role_id'];
+            }
+        }
+
+        // Must know which post we act as – never merge all user posts here
+        if (!$rootRoleId) {
+            return array();
+        }
+
+        // Security: acting role must belong to this user (unless admin)
+        if (!$this->userSession->isAdmin()) {
+            $ok = false;
+            foreach ($this->getUserRoleContexts($userId) as $c) {
+                if ((int) $c['role_id'] === $rootRoleId) {
+                    $ok = true;
+                    break;
+                }
+            }
+            if (!$ok) {
+                return array();
+            }
+        }
+
+        $ids = $this->collectTargetsForActingRole($rootRoleId);
+        return $this->formatRoleTargets($ids);
+    }
+
     public function getActiveContext()
     {
-        $ctx = $this->userSession->getAll();
-        if (!empty($ctx['hr_active_context'])) {
-            return $ctx['hr_active_context']; // ['mode'=>'all'|'role', 'project_id'=>, 'role_id'=>]
+        // Default = All (every role/project of the user)
+        if (empty($_SESSION['hr_active_context']) || !is_array($_SESSION['hr_active_context'])) {
+            return array('mode' => 'all');
         }
-        return array('mode' => 'all');
+        $ctx = $_SESSION['hr_active_context'];
+        if (empty($ctx['mode'])) {
+            $ctx['mode'] = 'all';
+        }
+        return $ctx;
     }
 
     public function setActiveContext(array $context)
     {
-        // Kanboard UserSession does not expose a generic set; we use a private key via session service if available
-        if (isset($this->container['sessionStorage'])) {
-            $this->container['sessionStorage']->hr_active_context = $context;
+        if (empty($context['mode'])) {
+            $context['mode'] = 'all';
         }
+        $_SESSION['hr_active_context'] = $context;
     }
 
     /**
@@ -766,4 +868,40 @@ class HierarchicalRoleHelper extends Base
         }
         $query->closeOr();
     }
+
+    /**
+     * Board filter when a specific Role+Project context is selected.
+     * Show tasks for that role (owner_role_id) or assigned directly to the user.
+     */
+    public function applyBoardVisibilityRoleContext($query, $projectId, $roleId)
+    {
+        if ($this->userSession->isAdmin()) {
+            return;
+        }
+        $userId = (int) $this->userSession->getId();
+        $table = \Kanboard\Model\TaskModel::TABLE;
+        $roleId = (int) $roleId;
+        $projectId = (int) $projectId;
+
+        if ($userId <= 0 || $roleId <= 0) {
+            $query->eq($table . '.id', -1);
+            return;
+        }
+
+        // Virtual role in this project → no restriction
+        if ($projectId && $this->isVirtualUser($projectId, $userId)) {
+            return;
+        }
+
+        $query->beginOr();
+        try {
+            $query->eq($table . '.owner_role_id', $roleId);
+        } catch (\Exception $e) {
+        }
+        $query->eq($table . '.owner_id', $userId);
+        $query->eq($table . '.creator_id', $userId);
+        $query->closeOr();
+    }
+
+
 }

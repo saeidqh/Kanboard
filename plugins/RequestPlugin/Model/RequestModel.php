@@ -148,6 +148,32 @@ class RequestModel extends Base
         return $rq;
     }
 
+
+    public function getInboxForContext($userId, array $ctx = null)
+    {
+        $q = $this->db->table(self::TABLE)
+            ->eq('current_holder_id', (int)$userId)
+            ->neq('status', self::STATUS_COMPLETED)
+            ->neq('status', self::STATUS_CANCELLED)
+            ->neq('status', self::STATUS_REJECTED);
+        if ($ctx && !empty($ctx['mode']) && $ctx['mode'] === 'role' && !empty($ctx['role_id'])) {
+            $q->eq('owner_role_id', (int)$ctx['role_id']);
+            if (!empty($ctx['project_id'])) {
+                $q->eq('project_id', (int)$ctx['project_id']);
+            }
+        }
+        return $q->desc('score_total')->desc('updated_at')->findAll();
+    }
+
+    public function getSentForContext($userId, array $ctx = null)
+    {
+        $q = $this->db->table(self::TABLE)->eq('requester_id', (int)$userId);
+        if ($ctx && !empty($ctx['mode']) && $ctx['mode'] === 'role' && !empty($ctx['project_id'])) {
+            $q->eq('project_id', (int)$ctx['project_id']);
+        }
+        return $q->desc('updated_at')->findAll();
+    }
+
     public function getInbox($userId)
     {
         // Higher impact score first (urgent), then newest

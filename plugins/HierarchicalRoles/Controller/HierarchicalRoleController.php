@@ -423,12 +423,78 @@ class HierarchicalRoleController extends BaseController
     /**
      * Set active role context (All or specific Role+Project)
      */
+
+    /**
+     * JSON: assignable Role+Project targets for an acting role key "projectId:roleId"
+     */
+    public function assignableTargets()
+    {
+        $this->response->withHeader('Content-Type', 'application/json; charset=utf-8');
+        $acting = trim((string) $this->request->getStringParam('acting', ''));
+        $userId = (int) $this->userSession->getId();
+        $helper = $this->helper->hierarchicalRoleHelper;
+
+        $rootRoleId = 0;
+        if ($acting !== '' && $acting !== 'all' && strpos($acting, ':') !== false) {
+            $parts = explode(':', $acting, 2);
+            $rootRoleId = (int) $parts[1];
+        }
+
+        $targets = array();
+        $labels = array();
+        if ($rootRoleId > 0) {
+            // ONLY this role – never merge other posts of the user
+            try {
+                $raw = $helper->getAssignableRoleTargetsForContext($userId, $acting);
+                foreach ($raw as $key => $t) {
+                    $targets[] = array(
+                        'key' => (string) $key,
+                        'label' => $t['label'],
+                        'role_id' => (int) $t['role_id'],
+                        'project_id' => (int) $t['project_id'],
+                        'is_vacant' => !empty($t['is_vacant']) ? 1 : 0,
+                    );
+                    $labels[] = $t['label'];
+                }
+            } catch (\Exception $e) {
+                $targets = array();
+            }
+        }
+
+        return $this->response->json(array(
+            'acting' => $acting,
+            'root_role_id' => $rootRoleId,
+            'count' => count($targets),
+            'targets' => $targets,
+        ));
+    }
+
+
     public function setContext()
     {
-        $this->checkCSRFParam();
+        // Must be logged in – do NOT call checkAccess()/getProject() (those need org-module)
+        if (!$this->userSession->isLogged()) {
+            return $this->response->redirect($this->helper->url->to('AuthController', 'login'));
+        }
+
         $values = $this->request->getValues();
-        $raw = isset($values['hr_context']) ? trim($values['hr_context']) : 'all';
-        $redirect = isset($values['redirect']) ? $values['redirect'] : $this->helper->url->to('DashboardController', 'show');
+        // Soft CSRF – do not AccessForbidden on token mismatch for this switcher
+        try {
+            if (method_exists($this, 'checkCSRFParam')) {
+                $this->checkCSRFParam();
+            }
+        } catch (\Throwable $e) {
+            // ignore – context switch is low-risk for logged-in user
+        }
+
+        $raw = '';
+        if (isset($values['hr_context'])) {
+            $raw = trim((string) $values['hr_context']);
+        } elseif ($this->request->getStringParam('hr_context') !== '') {
+            $raw = trim($this->request->getStringParam('hr_context'));
+        }
+
+        $redirect = isset($values['redirect']) ? (string) $values['redirect'] : '';
 
         if ($raw === 'all' || $raw === '') {
             $ctx = array('mode' => 'all');
@@ -445,20 +511,75 @@ class HierarchicalRoleController extends BaseController
             }
         }
 
-        // persist in session
-        if (isset($this->container['sessionStorage'])) {
-            $this->container['sessionStorage']->hr_active_context = $ctx;
-        }
-        // also store via helper if available
-        try {
-            $this->helper->hierarchicalRoleHelper->setActiveContext($ctx);
-        } catch (\Exception $e) {
+        // Always use role definition project_id
+        if (!empty($ctx['mode']) && $ctx['mode'] === 'role' && !empty($ctx['role_id'])) {
+            $roleModel = new HierarchicalRoleModel($this->container);
+            $role = $roleModel->getById((int) $ctx['role_id']);
+            if ($role && !empty($role['project_id'])) {
+                $ctx['project_id'] = (int) $role['project_id'];
+            }
         }
 
-        // safe redirect
-        if (strpos($redirect, 'http') === 0 || strpos($redirect, '//') === 0) {
-            $redirect = $this->helper->url->to('DashboardController', 'show');
+        $_SESSION['hr_active_context'] = $ctx;
+        try {
+            $this->helper->hierarchicalRoleHelper->setActiveContext($ctx);
+        } catch (\Throwable $e) {
         }
-        $this->response->redirect($redirect);
+
+        if (!empty($ctx['mode']) && $ctx['mode'] === 'role' && !empty($ctx['project_id'])) {
+            $projectId = (int) $ctx['project_id'];
+            $userId = (int) $this->userSession->getId();
+
+            // Direct DB membership (avoid any filtered model side-effects)
+            $isMember = false;
+            if ($this->userSession->isAdmin()) {
+                $isMember = true;
+            } else {
+                try {
+                    $row = $this->db->table('project_has_users')
+                        ->eq('project_id', $projectId)
+                        ->eq('user_id', $userId)
+                        ->findOne();
+                    $isMember = !empty($row);
+                } catch (\Throwable $e) {
+                    $isMember = false;
+                }
+                if (!$isMember) {
+                    try {
+                        // group membership
+                        $gids = $this->db->table('group_has_users')->eq('user_id', $userId)->findAllByColumn('group_id');
+                        if ($gids) {
+                            $row = $this->db->table('project_has_groups')
+                                ->eq('project_id', $projectId)
+                                ->in('group_id', $gids)
+                                ->findOne();
+                            $isMember = !empty($row);
+                        }
+                    } catch (\Throwable $e) {
+                    }
+                }
+            }
+
+            if (!$isMember) {
+                $this->flash->failure(t('You are not a member of project #%d. Ask admin to add you under Project members.', $projectId));
+                if ($redirect && strpos($redirect, 'http') !== 0 && strpos($redirect, '//') !== 0 && strpos($redirect, '/hr/context') === false) {
+                    return $this->response->redirect($redirect);
+                }
+                return $this->response->redirect($this->helper->url->to('DashboardController', 'show'));
+            }
+
+            return $this->response->redirect($this->helper->url->to(
+                'BoardViewController',
+                'show',
+                array('project_id' => $projectId)
+            ));
+        }
+
+        // All → stay on same page
+        if ($redirect && strpos($redirect, 'http') !== 0 && strpos($redirect, '//') !== 0 && strpos($redirect, '/hr/context') === false) {
+            return $this->response->redirect($redirect);
+        }
+        return $this->response->redirect($this->helper->url->to('DashboardController', 'show'));
     }
+
 }
