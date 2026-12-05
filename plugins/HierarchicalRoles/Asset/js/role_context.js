@@ -85,17 +85,22 @@
     }
   }
 
-  function bindRoleCascade() {
-    var roleSel = document.getElementById('hr-task-role-select');
+  function bindOneRoleCascade(roleSel) {
     if (!roleSel || roleSel._hrCascadeBound) return;
     roleSel._hrCascadeBound = true;
     roleSel.addEventListener('change', function () {
       var opt = roleSel.options[roleSel.selectedIndex];
       var rid = opt ? opt.getAttribute('data-role-id') : '';
-      var hidden = document.getElementById('hr-owner-role-id');
+      var root = roleSel.closest('form') || roleSel.closest('.req-form-modal') || document;
+      var hidden = root.querySelector('#hr-owner-role-id') || document.getElementById('hr-owner-role-id');
       if (hidden) hidden.value = rid || '';
+      var vacantHint = root.querySelector('#hr-vacant-hint') || document.getElementById('hr-vacant-hint');
+      if (vacantHint) {
+        vacantHint.style.display = (opt && opt.getAttribute('data-vacant') === '1') ? 'block' : 'none';
+      }
       var usersUrl = roleSel.getAttribute('data-users-url');
-      var userSel = document.getElementById(roleSel.getAttribute('data-user-select') || 'form-owner_id');
+      var userSelId = roleSel.getAttribute('data-user-select') || 'form-owner_id';
+      var userSel = document.getElementById(userSelId) || root.querySelector('#' + userSelId);
       if (!usersUrl || !userSel) return;
       userSel.innerHTML = '<option value="0">Loading…</option>';
       if (!rid) {
@@ -117,6 +122,26 @@
         .catch(function () { userSel.innerHTML = '<option value="0">— Error —</option>'; });
     });
   }
+
+  function bindRoleCascade(root) {
+    root = root || document;
+    var sels = [];
+    ['hr-task-role-select', 'hr-role-select'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) sels.push(el);
+    });
+    if (root.querySelectorAll) {
+      root.querySelectorAll('select.hr-role-select, select.hr-task-role-select').forEach(function (el) {
+        if (sels.indexOf(el) < 0) sels.push(el);
+      });
+    }
+    sels.forEach(bindOneRoleCascade);
+  }
+
+  window.HR = window.HR || {};
+  window.HR.initRoleUserCascade = function (root) {
+    bindRoleCascade(root || document);
+  };
 
   function boot() {
     placeForceSwitcher();
