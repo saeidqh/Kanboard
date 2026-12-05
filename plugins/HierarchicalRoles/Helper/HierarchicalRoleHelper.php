@@ -94,14 +94,47 @@ class HierarchicalRoleHelper extends Base
      * Whether the given user (or current user) has a Virtual role in this project.
      * Virtual = unrestricted assign/forward + can see tasks they assigned.
      */
+    /**
+     * True if the user holds ANY role with is_virtual=1 (any project).
+     */
+    public function userHasVirtualRole($userId = null)
+    {
+        if ($userId === null) {
+            $userId = (int) $this->userSession->getId();
+        }
+        $userId = (int) $userId;
+        if ($userId <= 0) {
+            return false;
+        }
+        foreach ($this->getUserRoleContexts($userId) as $ctx) {
+            if (!empty($ctx['is_virtual'])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Virtual in this project OR holds any virtual role globally.
+     * Global virtual users are unrestricted for assign / forward / request everywhere.
+     */
     public function isVirtualUser($projectId, $userId = null)
     {
         if ($userId === null) {
             $userId = (int) $this->userSession->getId();
         }
         $userId = (int) $userId;
+        if ($userId <= 0) {
+            return false;
+        }
+
+        // Global: any virtual assignment unlocks full power
+        if ($this->userHasVirtualRole($userId)) {
+            return true;
+        }
+
         $projectId = (int) $projectId;
-        if ($userId <= 0 || $projectId <= 0) {
+        if ($projectId <= 0) {
             return false;
         }
 
@@ -159,6 +192,9 @@ class HierarchicalRoleHelper extends Base
     public function canForwardTask($projectId)
     {
         if ($this->userSession->isAdmin()) {
+            return true;
+        }
+        if ($this->userHasVirtualRole()) {
             return true;
         }
         if ($this->hasPermission((int) $projectId, 'tasks.taskforward.forward')) {
@@ -431,7 +467,8 @@ class HierarchicalRoleHelper extends Base
         }
         $userId = (int) $userId;
 
-        if ($this->userSession->isAdmin()) {
+        if ($this->userSession->isAdmin() || $this->userHasVirtualRole($userId)) {
+            // Admin or virtual: all roles (optionally limited to one project)
             return $this->buildAllRoleTargets($onlyFromProjectId);
         }
 
@@ -487,7 +524,8 @@ class HierarchicalRoleHelper extends Base
         }
         $userId = (int) $userId;
 
-        if ($this->userSession->isAdmin()) {
+        if ($this->userSession->isAdmin() || $this->userHasVirtualRole($userId)) {
+            // Admin or virtual: every role in every project (or one project if filtered)
             return $this->buildAllRoleTargets($onlyFromProjectId);
         }
 
@@ -506,14 +544,6 @@ class HierarchicalRoleHelper extends Base
             }
             $myRoleId = (int) $ctx['role_id'];
             $projectId = (int) $ctx['project_id'];
-
-            if (!empty($ctx['is_virtual'])) {
-                $allInProject = $roleModel->getAllByProject($projectId);
-                foreach ($allInProject as $r) {
-                    $allowedRoleIds[] = (int) $r['id'];
-                }
-                continue;
-            }
 
             // Walk UP parent chain
             $role = $roleModel->getById($myRoleId);
@@ -582,10 +612,11 @@ class HierarchicalRoleHelper extends Base
         $allowed = array();
         $projectId = (int) $roleRow['project_id'];
 
-        // 1) Virtual
+        // 1) Virtual: unrestricted – ALL roles in ALL projects
         if (!empty($roleRow['is_virtual'])) {
-            $allInProject = $roleModel->getAllByProject($projectId);
-            foreach ($allInProject as $r) {
+            $allRoles = $this->db->table(HierarchicalRoleModel::TABLE)
+                ->asc('project_id')->asc('level')->asc('position')->findAll();
+            foreach ($allRoles as $r) {
                 $rid = (int) $r['id'];
                 if ($rid !== $roleId) {
                     $allowed[] = $rid;
@@ -796,6 +827,11 @@ class HierarchicalRoleHelper extends Base
             if (!$ok) {
                 return array();
             }
+        }
+
+        // If user is virtual globally, show every role (acting role still validated above)
+        if ($this->userHasVirtualRole($userId)) {
+            return $this->buildAllRoleTargets(null);
         }
 
         $ids = $this->collectTargetsForActingRole($rootRoleId);

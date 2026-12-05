@@ -100,17 +100,30 @@ class RequestController extends BaseController
         }
 
         $sourceTaskId = $this->request->getIntegerParam('task_id', 0);
-        $projectId = $this->request->getIntegerParam('project_id', 0);
+        $urlProjectId = $this->request->getIntegerParam('project_id', 0);
+        $projectId = $urlProjectId;
+        $lockProject = ($urlProjectId > 0); // only lock dropdown if explicitly passed in URL
         if ($projectId <= 0) {
             try {
                 $ctx = $this->helper->hierarchicalRoleHelper->getActiveContext();
-                if (!empty($ctx['mode']) && $ctx['mode'] === 'role' && !empty($ctx['project_id'])) {
+                $isVirtual = false;
+                try {
+                    $h = $this->helper->hierarchicalRoleHelper;
+                    if (method_exists($h, 'userHasVirtualRole')) {
+                        $isVirtual = $h->userHasVirtualRole($this->userSession->getId());
+                    }
+                } catch (\Exception $e2) {}
+                // Non-virtual + role context: preselect project but DO NOT hide dropdown for virtual
+                if (!$isVirtual && !empty($ctx['mode']) && $ctx['mode'] === 'role' && !empty($ctx['project_id'])) {
                     $projectId = (int) $ctx['project_id'];
+                    // keep dropdown visible unless you want strict lock:
+                    // $lockProject = true;
                 }
             } catch (\Exception $e) {}
         }
         $projects = $this->getProjectsForCurrentUser();
-        $roleTargets = $this->loadRequestableRoles($projectId ?: null);
+        // Virtual users always get full role list across projects
+        $roleTargets = $this->loadRequestableRoles(null);
 
         $values = array();
         if ($sourceTaskId) {
@@ -134,7 +147,7 @@ class RequestController extends BaseController
             'values' => $values,
             'errors' => array(),
             'source_task_id' => $sourceTaskId,
-            'fixed_project_id' => $projectId,
+            'fixed_project_id' => $lockProject ? $projectId : 0,
         );
 
         // Always render fragment for modal (Kanboard AJAX or ?modal=1)
@@ -581,29 +594,87 @@ public function save()
      */
     protected function getProjectsForCurrentUser()
     {
-        $userId = $this->userSession->getId();
+        $userId = (int) $this->userSession->getId();
         $projects = array();
+        $seen = array();
+
+        $add = function ($id, $name) use (&$projects, &$seen) {
+            $id = (int) $id;
+            if ($id <= 0 || isset($seen[$id])) {
+                return;
+            }
+            $seen[$id] = true;
+            if (is_array($name)) {
+                $name = (string) reset($name);
+            }
+            $projects[] = array('id' => $id, 'name' => (string) $name);
+        };
+
+        // Admin or virtual role → every project
+        $isUnrestricted = false;
+        try {
+            if ($this->userSession->isAdmin()) {
+                $isUnrestricted = true;
+            } else {
+                $h = new \Kanboard\Plugin\HierarchicalRoles\Helper\HierarchicalRoleHelper($this->container);
+                if (method_exists($h, 'userHasVirtualRole') && $h->userHasVirtualRole($userId)) {
+                    $isUnrestricted = true;
+                } elseif (method_exists($h, 'isVirtualUser')) {
+                    // fallback older helper
+                    foreach ($this->projectModel->getAll() as $p) {
+                        if ($h->isVirtualUser((int) $p['id'], $userId)) {
+                            $isUnrestricted = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        } catch (\Exception $e) {
+            $isUnrestricted = $this->userSession->isAdmin();
+        }
+
+        if ($isUnrestricted) {
+            foreach ($this->projectModel->getAll() as $p) {
+                $add($p['id'], $p['name']);
+            }
+            return $projects;
+        }
 
         try {
             if (method_exists($this->projectUserRoleModel, 'getActiveProjectsByUser')) {
                 $map = $this->projectUserRoleModel->getActiveProjectsByUser($userId);
                 foreach ($map as $id => $name) {
-                    $projects[] = array('id' => (int) $id, 'name' => $name);
+                    $add($id, $name);
                 }
             } elseif (method_exists($this->projectUserRoleModel, 'getProjectsByUser')) {
                 $map = $this->projectUserRoleModel->getProjectsByUser($userId);
                 foreach ($map as $id => $name) {
-                    $projects[] = array('id' => (int) $id, 'name' => $name);
-                }
-            } else {
-                // Fallback: all projects (admin-like)
-                foreach ($this->projectModel->getAll() as $p) {
-                    $projects[] = array('id' => (int) $p['id'], 'name' => $p['name']);
+                    $add($id, $name);
                 }
             }
-        } catch (Exception $e) {
+        } catch (\Exception $e) {
+        }
+
+        // Also include projects from hierarchical role assignments
+        try {
+            $h = new \Kanboard\Plugin\HierarchicalRoles\Helper\HierarchicalRoleHelper($this->container);
+            if (method_exists($h, 'getUserRoleContexts')) {
+                foreach ($h->getUserRoleContexts($userId) as $ctx) {
+                    $pid = isset($ctx['project_id']) ? (int) $ctx['project_id'] : 0;
+                    if ($pid > 0 && !isset($seen[$pid])) {
+                        $p = $this->projectModel->getById($pid);
+                        if ($p) {
+                            $add($pid, $p['name']);
+                        }
+                    }
+                }
+            }
+        } catch (\Exception $e) {
+        }
+
+        if (empty($projects)) {
             foreach ($this->projectModel->getAll() as $p) {
-                $projects[] = array('id' => (int) $p['id'], 'name' => $p['name']);
+                $add($p['id'], $p['name']);
             }
         }
 
@@ -615,6 +686,10 @@ public function save()
         $userId = (int) $this->userSession->getId();
         try {
             $h = new \Kanboard\Plugin\HierarchicalRoles\Helper\HierarchicalRoleHelper($this->container);
+            // Virtual users: always all roles in all projects (ignore project filter)
+            if (method_exists($h, 'userHasVirtualRole') && $h->userHasVirtualRole($userId)) {
+                return $h->getRequestableRoleTargets($userId, null);
+            }
             $targets = $h->getRequestableRoleTargets($userId, $projectId ? (int) $projectId : null);
             if (empty($targets) && $projectId) {
                 $targets = $h->getRequestableRoleTargets($userId, null);

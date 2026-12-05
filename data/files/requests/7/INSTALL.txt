@@ -1,0 +1,15 @@
+نصب کامل:
+
+1) جایگزین کنید: plugins/RequestPlugin/   <-- کل پوشه از این ZIP
+2) جایگزین کنید:
+   plugins/HierarchicalRoles/Helper/HierarchicalRoleHelper.php
+   plugins/HierarchicalRoles/Asset/js/role_context.js
+
+3) WAMP/Apache را Restart کنید + Ctrl+F5
+
+قابلیت is_virtual=1 بعد از این نسخه:
+- دیدن همه نقش‌ها در همه پروژه‌ها
+- دیدن افراد هر نقش (Recipient)
+- Assign تسک به هر نقش/فرد
+- Forward به هر نقش/فرد
+- همه انواع Request

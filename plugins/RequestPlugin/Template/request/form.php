@@ -69,9 +69,19 @@ $values = isset($values) ? $values : array();
                         <label for="req-project"><?= t('Project') ?> <span class="req-req">*</span></label>
                         <select name="project_id" id="req-project" required>
                             <option value="">— <?= t('Select project') ?> —</option>
-                            <?php foreach ($projects as $pid=>$pname): ?>
-                                <option value="<?= (int)$pid ?>" <?= (!empty($values['project_id']) && (int)$values['project_id']===(int)$pid)?'selected':'' ?>>
-                                    <?= $this->text->e($pname) ?>
+                            <?php foreach ($projects as $project): ?>
+                                <?php
+                                    if (is_array($project)) {
+                                        $pid = (int) (isset($project['id']) ? $project['id'] : 0);
+                                        $pname = isset($project['name']) ? $project['name'] : '';
+                                    } else {
+                                        $pid = 0;
+                                        $pname = '';
+                                    }
+                                    if (is_array($pname)) { $pname = ''; }
+                                ?>
+                                <option value="<?= $pid ?>" <?= (!empty($values['project_id']) && (int)$values['project_id'] === $pid) ? 'selected' : '' ?>>
+                                    <?= $this->text->e((string)$pname) ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
