@@ -19,13 +19,22 @@ class Plugin extends Base
         // Enforce creator-or-virtual edit rule on all task updates
         $this->helper->register('projectRole', '\Kanboard\Plugin\HierarchicalRoles\Helper\HierarchicalProjectRoleHelper');
 
+        // Close task = same rule as edit (creator / admin / virtual only)
+        $this->container['taskStatusModel'] = $this->container->factory(function ($c) {
+            return new \Kanboard\Plugin\HierarchicalRoles\Model\RestrictedTaskStatusModel($c);
+        });
+
         // Assets (both hook styles for compatibility)
         $this->hook->on('template:layout:css', array('template' => 'plugins/HierarchicalRoles/Asset/css/hr_context.css'));
+        $this->hook->on('template:layout:css', array('template' => 'plugins/HierarchicalRoles/Asset/css/hr_restrict.css'));
         $this->hook->on('template:layout:js', array('template' => 'plugins/HierarchicalRoles/Asset/js/role_context.js'));
+        $this->hook->on('template:layout:js', array('template' => 'plugins/HierarchicalRoles/Asset/js/hr_restrict.js'));
         if (isset($this->helper->asset)) {
             try {
                 $this->helper->asset->css('plugins/HierarchicalRoles/Asset/css/hr_context.css');
+                $this->helper->asset->css('plugins/HierarchicalRoles/Asset/css/hr_restrict.css');
                 $this->helper->asset->js('plugins/HierarchicalRoles/Asset/js/role_context.js');
+                $this->helper->asset->js('plugins/HierarchicalRoles/Asset/js/hr_restrict.js');
             } catch (Exception $e) {}
         }
 
@@ -34,10 +43,10 @@ class Plugin extends Base
         $this->route->addRoute('/hr/users-in-role', 'HierarchicalRoleController', 'usersInRole', 'HierarchicalRoles');
         $this->route->addRoute('/hr/assignable-targets', 'HierarchicalRoleController', 'assignableTargets', 'HierarchicalRoles');
 
-        // Single Role+Project switcher replaces core project selector in header
-        $this->template->setTemplateOverride('header/board_selector', 'HierarchicalRoles:header/board_selector');
-        // Always show our switcher even when board_selector list is empty
-        $this->template->hook->attach('template:layout:top', 'HierarchicalRoles:header/context_force');
+        // Role+Project header switcher DISABLED – restore core project selector
+        // (only projects the user is a member of, like stock Kanboard)
+        // $this->template->setTemplateOverride('header/board_selector', 'HierarchicalRoles:header/board_selector');
+        // $this->template->hook->attach('template:layout:top', 'HierarchicalRoles:header/context_force');
 
         // Override core model: assignable users + project user lists (search filters)
         $this->container['projectUserRoleModel'] = $this->container->factory(function ($c) {
@@ -140,10 +149,12 @@ class Plugin extends Base
             }
         });
 
-        // Hide Edit action when not allowed
+        // Hide Edit + Close when not allowed (UI). Server: canUpdateTask + RestrictedTaskStatusModel
         $this->template->hook->attach('template:task:sidebar:actions', 'HierarchicalRoles:task/restrict_edit');
         $this->template->hook->attach('template:task:details:first-column', 'HierarchicalRoles:task/restrict_edit');
         $this->template->hook->attach('template:task:show:before-description', 'HierarchicalRoles:task/restrict_edit');
+        $this->template->hook->attach('template:task:details:bottom', 'HierarchicalRoles:task/restrict_edit');
+        $this->template->hook->attach('template:layout:bottom', 'HierarchicalRoles:task/restrict_edit_global');
 
 
 
@@ -179,7 +190,7 @@ class Plugin extends Base
 
     public function getPluginVersion()
     {
-        return '4.0.0';
+        return '2.1.6';
     }
 
     public function getPluginHomepage()

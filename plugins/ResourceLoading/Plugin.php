@@ -29,7 +29,7 @@ class Plugin extends Base
 
     public function getPluginDescription()
     {
-        return t('Resource Loading Chart (Workload / Resource Histogram) across all accessible projects');
+        return t('Resource Loading Chart (Workload / Resource Histogram) with hierarchical org-structure scope');
     }
 
     public function getPluginAuthor()
@@ -39,7 +39,7 @@ class Plugin extends Base
 
     public function getPluginVersion()
     {
-        return '1.1.0';
+        return '1.2.1';
     }
 
     public function getCompatibleVersion()

@@ -90,29 +90,47 @@ $categoryLabel = isset($categories[$rq['category']]) ? $categories[$rq['category
                 <?php endif ?>
 
                 <?php if ($can_forward): ?>
-                    <form method="post" action="<?= $this->url->href('RequestController', 'forward', array('plugin' => 'RequestPlugin', 'request_id' => $rq['id'])) ?>" class="req-inline-form">
+                    <?php
+                        // REQUEST forward = BOTTOM-UP targets (parents / requestable), never task assignable list
+                        $forwardTargets = isset($forward_targets) ? $forward_targets : array();
+                    ?>
+                    <form method="post" action="<?= $this->url->href('RequestController', 'forward', array('plugin' => 'RequestPlugin', 'request_id' => $rq['id'])) ?>" class="req-inline-form req-forward-form">
                         <?= $this->form->csrf() ?>
-                        <select name="to_user_id" required>
-                            <option value="">— <?= t('Forward to…') ?> —</option>
-                            <?php foreach ($project_members as $uid => $uname): ?>
-                                <?php if ((int)$uid !== (int)$this->userSession->getId()): ?>
-                                    <option value="<?= (int) $uid ?>"><?= $this->text->e($uname) ?></option>
-                                <?php endif ?>
-                            <?php endforeach ?>
+                        <input type="hidden" name="owner_role_id" id="hr-owner-role-id-fwd" value="">
+                        <select id="hr-role-select-fwd" class="hr-role-select req-forward-role" required
+                                data-user-select="form-assignee_id-fwd"
+                                data-users-url="<?= $this->url->href('HierarchicalRoleController','usersInRole',array('plugin'=>'HierarchicalRoles')) ?>">
+                            <option value="">— <?= t('Forward to role (up hierarchy)…') ?> —</option>
+                            <?php foreach ($forwardTargets as $key => $t): ?>
+                                <option value="<?= $this->text->e($key) ?>"
+                                        data-role-id="<?= (int)$t['role_id'] ?>"
+                                        data-project-id="<?= (int)$t['project_id'] ?>"
+                                        data-vacant="<?= !empty($t['is_vacant']) ? '1' : '0' ?>">
+                                    <?= $this->text->e($t['label']) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <select name="to_user_id" id="form-assignee_id-fwd" class="hr-user-select req-forward-user" required>
+                            <option value="0">— <?= t('Select a role first') ?> —</option>
                         </select>
                         <input type="text" name="note" placeholder="<?= t('Note (optional)') ?>" class="form-input-small">
-                        <button type="submit" class="btn"><?= t('Forward') ?></button>
+                        <button type="submit" class="btn btn-blue"><?= t('Forward') ?></button>
                     </form>
+                    <?php if (empty($forwardTargets)): ?>
+                        <p class="alert alert-info" style="margin-top:8px;"><?= t('No upward role targets for request forward.') ?></p>
+                    <?php endif; ?>
                 <?php endif ?>
 
                 <?php if ($can_convert): ?>
-                    <?= $this->modal->large(
-                        'tasks',
-                        t('Convert to Task'),
-                        'RequestController',
-                        'convert',
-                        array('plugin' => 'RequestPlugin', 'request_id' => $rq['id'])
-                    ) ?>
+                    <div class="req-convert-wrap">
+                        <?= $this->modal->large(
+                            'tasks',
+                            t('Convert to Task'),
+                            'RequestController',
+                            'convert',
+                            array('plugin' => 'RequestPlugin', 'request_id' => $rq['id'])
+                        ) ?>
+                    </div>
                 <?php endif ?>
 
                 <?php if (($is_holder || $is_requester) && !in_array($rq['status'], array('completed', 'cancelled', 'rejected'), true)): ?>

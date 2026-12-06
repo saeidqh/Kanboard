@@ -14,6 +14,12 @@ class ResourceLoadingController extends BaseController
         $users = $this->userModel->getActiveUsersList(false);
         $projects = $this->projectModel->getAllByIds($projectIds);
 
+        // Hierarchy scope: only subordinates (same rule as Assign/Forward)
+        $visibleIds = $this->getHierarchyVisibleUserIds();
+        if ($visibleIds !== null) {
+            $users = array_intersect_key($users, array_flip($visibleIds));
+        }
+
         // Groups (departments)
         $groups = array();
         try {
@@ -32,6 +38,7 @@ class ResourceLoadingController extends BaseController
             'groups' => $groups,
             'default_capacity' => 8,
             'default_days' => 30,
+            'hierarchy_scoped' => ($visibleIds !== null),
         )));
     }
 
@@ -85,17 +92,28 @@ class ResourceLoadingController extends BaseController
                 fputcsv($out, array($row['name'], $row['total_hours'], $row['overload_days']));
             }
         }
+
         fputcsv($out, array());
+        fputcsv($out, array('Daily breakdown'));
 
-        // Daily matrix
-        fputcsv($out, array('Daily workload (hours)'));
-        $header = array_merge(array('User'), $result['labels']);
-        fputcsv($out, $header);
-
+        // Header: Date + each user
+        $header = array('Date');
         if (!empty($result['datasets'])) {
             foreach ($result['datasets'] as $ds) {
-                $line = array_merge(array($ds['label']), $ds['data']);
-                fputcsv($out, $line);
+                $header[] = $ds['label'];
+            }
+        }
+        fputcsv($out, $header);
+
+        if (!empty($result['labels'])) {
+            foreach ($result['labels'] as $idx => $label) {
+                $row = array($label);
+                if (!empty($result['datasets'])) {
+                    foreach ($result['datasets'] as $ds) {
+                        $row[] = isset($ds['data'][$idx]) ? $ds['data'][$idx] : 0;
+                    }
+                }
+                fputcsv($out, $row);
             }
         }
 
@@ -107,6 +125,74 @@ class ResourceLoadingController extends BaseController
 
         fclose($out);
         exit;
+    }
+
+    /**
+     * Hierarchy-aware visible user IDs (same rule as Task Assign / Forward).
+     *
+     * Returns:
+     *   null  → no restriction (admin, virtual role, or HierarchicalRoles not installed)
+     *   int[] → only these user IDs may appear in the chart / filters
+     *
+     * Logic:
+     *   - Uses getAssignableRoleTargets() → vacant-walk downward
+     *   - Always includes the current user
+     *   - Vacant posts open their subtree; occupied posts stop at that person
+     */
+    private function getHierarchyVisibleUserIds()
+    {
+        // IMPORTANT: do NOT use isset($this->helper->xxx) — Kanboard Helper uses
+        // magic __get and isset() almost always returns false, which disabled the
+        // whole hierarchy filter and let every user see everyone.
+        if (!class_exists('\\Kanboard\\Plugin\\HierarchicalRoles\\Helper\\HierarchicalRoleHelper')) {
+            return null;
+        }
+
+        try {
+            $helper = $this->helper->hierarchicalRoleHelper;
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        if (!$helper || !is_object($helper)) {
+            return null;
+        }
+
+        $currentUserId = (int) $this->userSession->getId();
+
+        if ($this->userSession->isAdmin()) {
+            return null;
+        }
+
+        // Virtual role → unrestricted (same as Assign/Forward)
+        try {
+            if (method_exists($helper, 'userHasVirtualRole') && $helper->userHasVirtualRole($currentUserId)) {
+                return null;
+            }
+        } catch (\Throwable $e) {
+            // continue with scoped mode
+        }
+
+        $targets = array();
+        try {
+            $targets = $helper->getAssignableRoleTargets(); // same source as Assign/Forward
+        } catch (\Throwable $e) {
+            $targets = array();
+        }
+
+        $userIds = array($currentUserId);
+
+        if (is_array($targets)) {
+            foreach ($targets as $target) {
+                if (!empty($target['users']) && is_array($target['users'])) {
+                    foreach (array_keys($target['users']) as $uid) {
+                        $userIds[] = (int) $uid;
+                    }
+                }
+            }
+        }
+
+        return array_values(array_unique(array_filter($userIds)));
     }
 
     /**
@@ -136,6 +222,23 @@ class ResourceLoadingController extends BaseController
         }
         if (empty($selectedGroupIds) && isset($_POST['group_ids'])) {
             $selectedGroupIds = (array) $_POST['group_ids'];
+        }
+
+        // ---- Hierarchy scope (hard filter, cannot be bypassed by POST) ----
+        $hierarchyVisible = $this->getHierarchyVisibleUserIds();
+        if ($hierarchyVisible !== null) {
+            if (!empty($selectedUserIds)) {
+                $selectedUserIds = array_values(array_intersect(
+                    array_map('intval', $selectedUserIds),
+                    $hierarchyVisible
+                ));
+                if (empty($selectedUserIds)) {
+                    return $this->emptyResult($capacity);
+                }
+            } else {
+                // No user filter chosen → force only hierarchy-visible users
+                $selectedUserIds = $hierarchyVisible;
+            }
         }
 
         // Expand groups → user ids
@@ -202,7 +305,7 @@ class ResourceLoadingController extends BaseController
         if (!empty($selectedUserIds)) {
             $selectedUserIds = array_map('intval', $selectedUserIds);
             $tasks = array_filter($tasks, function ($t) use ($selectedUserIds) {
-                return in_array((int) $t['owner_id'], $selectedUserIds);
+                return in_array((int) $t['owner_id'], $selectedUserIds, true);
             });
         }
 
@@ -341,6 +444,7 @@ class ResourceLoadingController extends BaseController
             'summary' => $summary,
             'task_count' => count($tasks),
             'working_days_only' => $workingDaysOnly,
+            'hierarchy_scoped' => ($hierarchyVisible !== null),
         );
     }
 

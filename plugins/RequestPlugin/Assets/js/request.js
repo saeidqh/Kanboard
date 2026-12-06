@@ -96,6 +96,37 @@
   }
 
   /* ---------- Role → owner_role_id + HR cascade ---------- */
+  
+  function bindForwardRoleSelect(root) {
+    root = root || document;
+    var roleSel = qs('#hr-role-select-fwd', root) || qs('.req-forward-role', root);
+    var roleId = qs('#hr-owner-role-id-fwd', root);
+    var userSel = qs('#form-assignee_id-fwd', root) || qs('.req-forward-user', root);
+    if (!roleSel || roleSel._reqFwdBound) return;
+    roleSel._reqFwdBound = true;
+    roleSel.addEventListener('change', function () {
+      var o = roleSel.options[roleSel.selectedIndex];
+      var rid = o && o.getAttribute('data-role-id') ? o.getAttribute('data-role-id') : '';
+      if (roleId) roleId.value = rid || '';
+      if (!userSel) return;
+      if (!rid) { userSel.innerHTML = '<option value="0">— Select a role first —</option>'; return; }
+      var usersUrl = roleSel.getAttribute('data-users-url');
+      if (!usersUrl) return;
+      userSel.innerHTML = '<option value="0">Loading…</option>';
+      var u = usersUrl + (usersUrl.indexOf('?') >= 0 ? '&' : '?') + 'role_id=' + encodeURIComponent(rid);
+      fetch(u, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          var users = (data && data.users) ? data.users : [];
+          var html = '<option value="0">— Select person —</option>';
+          users.forEach(function (x) { html += '<option value="' + x.id + '">' + (x.name || ('#' + x.id)) + '</option>'; });
+          if (!users.length) html = '<option value="0">— Vacant role —</option>';
+          userSel.innerHTML = html;
+        })
+        .catch(function () { userSel.innerHTML = '<option value="0">— Error —</option>'; });
+    });
+  }
+
   function bindRoleSelect(root) {
     root = root || document;
     var roleSel = qs('#hr-role-select', root) || qs('select.hr-role-select', root);
@@ -149,6 +180,7 @@
   function initRequestForm(root) {
     root = root || document;
     bindRoleSelect(root);
+    bindForwardRoleSelect(root);
     recalcImpact(root);
   }
 
@@ -199,3 +231,6 @@
   // late boot
   setTimeout(onDomChanged, 400);
 })();
+
+document.addEventListener('DOMContentLoaded', function () { if (typeof bindForwardRoleSelect==='function') bindForwardRoleSelect(document); });
+setTimeout(function(){ if (typeof bindForwardRoleSelect==='function') bindForwardRoleSelect(document); }, 300);

@@ -443,23 +443,30 @@ class HierarchicalRoleHelper extends Base
         if ($this->userSession->isAdmin()) {
             return true;
         }
-        if (!empty($task['creator_id']) && (int) $task['creator_id'] === $userId) {
+        // Any virtual role anywhere → unrestricted for edit/close
+        if ($this->userHasVirtualRole($userId)) {
             return true;
         }
-        // Virtual role in this project
-        $projectId = isset($task['project_id']) ? (int) $task['project_id'] : 0;
-        $contexts = $this->getUserRoleContexts($userId);
-        foreach ($contexts as $ctx) {
-            if ($projectId && (int) $ctx['project_id'] !== $projectId) {
-                continue;
-            }
-            if (!empty($ctx['is_virtual'])) {
-                return true;
-            }
+        if (!empty($task['creator_id']) && (int) $task['creator_id'] === $userId) {
+            return true;
         }
         return false;
     }
 
+    /**
+     * Same rule as edit: only creator, admin, or is_virtual=1 may close a task.
+     * Permission grants do NOT override this.
+     */
+    public function canCloseTaskContent(array $task, $userId = null)
+    {
+        return $this->canEditTaskContent($task, $userId);
+    }
+
+    /**
+     * DIRECTION: TOP-DOWN (subordinates via vacant-walk / virtual all).
+     * Used by: Task assign, Task forward (TaskForward plugin).
+     * Do NOT use for Request create/forward.
+     */
     public function getAssignableRoleTargets($userId = null, $onlyFromProjectId = null)
     {
         if ($userId === null) {
@@ -513,7 +520,10 @@ class HierarchicalRoleHelper extends Base
      *   - if parent is vacant, continue to grandparent, etc.
      *   - if parent has people, stop after including it
      *
-     * Virtual (is_virtual=1): any role in the same project (unrestricted)
+     * Virtual (is_virtual=1): ALL roles in ALL projects (unrestricted).
+     *
+     * DIRECTION: BOTTOM-UP only (for Request create + Request forward).
+     * Do NOT use this for Task assign / Task forward (those use getAssignableRoleTargets).
      *
      * @return array same shape as getAssignableRoleTargets
      */
@@ -583,7 +593,7 @@ class HierarchicalRoleHelper extends Base
 
     /**
      * Core org-structure visibility for ONE acting role (used everywhere):
-     *  1) is_virtual=1 → all roles in that role's project
+     *  1) is_virtual=1 → ALL roles in ALL projects (task assign/forward unrestricted)
      *  2) else → vacant-walk downward from this role only
      *     - include each direct child
      *     - if child vacant → also include its subtree the same way

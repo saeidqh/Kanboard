@@ -45,6 +45,7 @@ class TaskForwardController extends BaseController
             $hrHelper = $this->helper->hierarchicalRoleHelper;
             if ($hrHelper) {
                 $hrAvailable = true;
+                // TASK forward = TOP-DOWN (getAssignableRoleTargets). Never getRequestableRoleTargets.
                 $roleTargets = $hrHelper->getAssignableRoleTargets($userId, (int) $task['project_id']);
                 if (empty($roleTargets)) {
                     $roleTargets = $hrHelper->getAssignableRoleTargets($userId, null);

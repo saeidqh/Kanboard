@@ -344,6 +344,17 @@ public function save()
             $projectMembers = array();
         }
 
+        // REQUEST forward = BOTTOM-UP (getRequestableRoleTargets) — NOT task assignable (top-down)
+        $forwardTargets = array();
+        try {
+            $forwardTargets = $this->loadRequestableRoles(null);
+            if (empty($forwardTargets) && !empty($rq['project_id'])) {
+                $forwardTargets = $this->loadRequestableRoles((int) $rq['project_id']);
+            }
+        } catch (\Exception $e) {
+            $forwardTargets = array();
+        }
+
         $this->response->html($this->helper->layout->app('RequestPlugin:request/show', array(
             'title' => $rq['reference'] . ' — ' . $rq['title'],
             'request' => $rq,
@@ -355,6 +366,7 @@ public function save()
             'can_convert' => $canConvert,
             'can_forward' => $canForward,
             'project_members' => $projectMembers,
+            'forward_targets' => $forwardTargets,
             'statuses' => RequestModel::getStatuses(),
             'priorities' => RequestModel::getPriorities(),
             'categories' => RequestModel::getCategories(),
@@ -396,12 +408,32 @@ public function save()
         $requestId = $this->request->getIntegerParam('request_id');
         $values = $this->request->getValues();
         $toUserId = isset($values['to_user_id']) ? (int) $values['to_user_id'] : 0;
+        $ownerRoleId = isset($values['owner_role_id']) ? (int) $values['owner_role_id'] : 0;
         $note = isset($values['note']) ? $values['note'] : '';
+        $fromUserId = (int) $this->userSession->getId();
 
-        if ($toUserId && $this->requestModel->forward($requestId, $this->userSession->getId(), $toUserId, $note)) {
+        // Vacant role: pick first person in role if any
+        if ($toUserId <= 0 && $ownerRoleId > 0) {
+            try {
+                $h = new \Kanboard\Plugin\HierarchicalRoles\Helper\HierarchicalRoleHelper($this->container);
+                $users = $h->getUsersInRole($ownerRoleId);
+                if (!empty($users)) {
+                    $toUserId = (int) array_keys($users)[0];
+                }
+            } catch (\Exception $e) {
+            }
+        }
+
+        if ($toUserId > 0 && $this->requestModel->forward($requestId, $fromUserId, $toUserId, $note)) {
+            try {
+                if ($ownerRoleId > 0) {
+                    $this->db->table('plugin_requests')->eq('id', $requestId)->update(array('owner_role_id' => $ownerRoleId));
+                }
+            } catch (\Exception $e) {
+            }
             $this->flash->success(t('Request forwarded'));
         } else {
-            $this->flash->failure(t('Unable to forward request'));
+            $this->flash->failure(t('Unable to forward request. Select a role and a person.'));
         }
 
         return $this->response->redirect($this->helper->url->to('RequestController', 'show', array('plugin' => 'RequestPlugin', 'request_id' => $requestId)));

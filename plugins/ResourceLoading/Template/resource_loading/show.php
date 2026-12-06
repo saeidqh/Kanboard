@@ -2,6 +2,9 @@
     <h2><?= t('Resource Loading Chart') ?></h2>
     <ul>
         <li><?= t('Shows workload (hours) of assignees across all projects you can access') ?></li>
+        <?php if (!empty($hierarchy_scoped)): ?>
+        <li style="color:#0d6efd"><?= t('Scoped by organizational hierarchy: you only see your subordinates (same rule as task assign/forward)') ?></li>
+        <?php endif ?>
     </ul>
 </div>
 

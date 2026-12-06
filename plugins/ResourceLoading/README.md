@@ -59,3 +59,18 @@ Tasks without any start/due date are skipped.
 ## License
 
 MIT
+
+## HierarchicalRoles integration (v1.2.0+)
+
+When the **HierarchicalRoles** plugin is installed and enabled:
+
+- Non-admin / non-virtual users only see **their hierarchical subordinates** in the chart and user filter.
+- The visibility rule is identical to Task Assign / Forward (`getAssignableRoleTargets` + vacant-walk):
+  - Direct child roles are always visible.
+  - If a child role is **vacant**, its subtree is also opened.
+  - If a child role has people, deeper levels under it are **not** shown.
+- The current user is always included in their own view.
+- Admins and users with a Virtual role still see everyone.
+- The filter is enforced server-side (cannot be bypassed by manipulating the request).
+
+If HierarchicalRoles is not present, behaviour falls back to the previous "all accessible projects" mode.
