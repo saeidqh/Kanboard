@@ -1066,4 +1066,46 @@ class HierarchicalRoleHelper extends Base
     }
 
 
+
+    /**
+     * Merge all level=2 roles (department managers) into assignable targets.
+     * Used when Category = MOM on task create form.
+     *
+     * @param array $raw existing role targets keyed by "projectId:roleId"
+     * @param int|null $userId
+     * @return array
+     */
+    public function mergeLevel2RoleTargets(array $raw, $userId = null)
+    {
+        $userId = $userId === null ? (int) $this->userSession->getId() : (int) $userId;
+        try {
+            $rows = $this->db->table(HierarchicalRoleModel::TABLE)
+                ->eq('level', 2)
+                ->asc('project_id')
+                ->asc('position')
+                ->asc('title')
+                ->findAll();
+        } catch (\Exception $e) {
+            return $raw;
+        }
+        if (empty($rows)) {
+            return $raw;
+        }
+        $ids = array();
+        foreach ($rows as $r) {
+            $ids[] = (int) $r['id'];
+        }
+        $extra = $this->formatRoleTargets($ids);
+        foreach ($extra as $k => $t) {
+            if (!isset($raw[$k])) {
+                // Tag label so user can distinguish
+                if (isset($t['label']) && strpos($t['label'], 'MOM') === false) {
+                    $t['label'] = $t['label'] . ' · L2';
+                }
+                $raw[$k] = $t;
+            }
+        }
+        return $raw;
+    }
+
 }

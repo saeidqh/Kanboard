@@ -23,6 +23,13 @@ class TaskValidator extends BaseTaskValidator
 
     protected function applyAhvazRules(array $values, $valid, array $errors)
     {
+        // Project (from form dropdown – required on create)
+        $pid = isset($values['project_id']) ? (int) $values['project_id'] : 0;
+        if ($pid <= 0) {
+            $valid = false;
+            $errors['project_id'][] = t('The project is required');
+        }
+
         // Definition of Done
         $dod = isset($values['definition_of_done']) ? trim((string) $values['definition_of_done']) : '';
         if ($dod === '') {

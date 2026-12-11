@@ -189,10 +189,167 @@
         }
         markRequired();
         updateReferenceField();
+        bindProjectAndMom();
+    }
+
+
+
+    /* ---------- Project dropdown: refresh column/category/swimlane ---------- */
+    function fillSelect(sel, items, keepValue) {
+        if (!sel) return;
+        var prev = keepValue || sel.value;
+        var html = '';
+        (items || []).forEach(function (it) {
+            html += '<option value="' + it.id + '">' + (it.title || ('#' + it.id)) + '</option>';
+        });
+        sel.innerHTML = html;
+        if (prev) {
+            for (var i = 0; i < sel.options.length; i++) {
+                if (String(sel.options[i].value) === String(prev)) {
+                    sel.selectedIndex = i;
+                    break;
+                }
+            }
+        }
+    }
+
+    function onProjectChange() {
+        var proj = document.getElementById('form-project_id');
+        if (!proj || !proj.value) return;
+        var url = proj.getAttribute('data-meta-url') || '';
+        if (!url) {
+            url = '?controller=FormFieldController&action=projectFormMeta&plugin=AhvazTaskFields';
+        }
+        url = url.replace(/&amp;/g, '&');
+        url += (url.indexOf('?') >= 0 ? '&' : '?') + 'project_id=' + encodeURIComponent(proj.value);
+        var hid = document.getElementById('ahvaz-project-id');
+        if (hid) hid.value = proj.value;
+
+        fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                fillSelect(document.getElementById('form-column_id') || document.querySelector('select[name="column_id"]'), data.columns || []);
+                fillSelect(document.getElementById('form-category_id') || document.querySelector('select[name="category_id"]'), data.categories || []);
+                fillSelect(document.getElementById('form-swimlane_id') || document.querySelector('select[name="swimlane_id"]'), data.swimlanes || []);
+                // Re-run reference field logic for new categories
+                updateReferenceField();
+                // MOM assignee expansion
+                maybeExpandMomAssignees();
+            })
+            .catch(function () {});
+    }
+
+    function isMomCategorySelected() {
+        var cat = getCategory();
+        if (!cat) return false;
+        var opt = cat.options[cat.selectedIndex];
+        if (!opt) return false;
+        var label = (opt.textContent || opt.innerText || '').trim().toUpperCase();
+        return label === 'MOM' || label.indexOf('MOM') === 0;
+    }
+
+    function maybeExpandMomAssignees() {
+        var box = document.querySelector('[data-hr-person-first="task"]');
+        if (!box || !window.HR) return;
+        var acting = document.getElementById('hr-acting-as');
+        var actingKey = acting ? (acting.value || '') : '';
+        if (!actingKey && acting && acting.tagName !== 'SELECT') {
+            actingKey = acting.value || '';
+        }
+        // If hidden single acting role
+        if (!actingKey) {
+            var hid = document.querySelector('input#hr-acting-as');
+            if (hid) actingKey = hid.value || '';
+        }
+        if (!actingKey) return;
+
+        var base = '?controller=HierarchicalRoleController&action=assignableTargets&plugin=HierarchicalRoles';
+        var url = base + '&acting=' + encodeURIComponent(actingKey);
+        if (isMomCategorySelected()) {
+            url += '&include_level2=1';
+        }
+        url += '&_=' + Date.now();
+        fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                var targets = (data && data.targets) ? data.targets : [];
+                targets = targets.map(function (t) {
+                    var users = t.users || [];
+                    if (!Array.isArray(users) && typeof users === 'object') {
+                        users = Object.keys(users).map(function (id) {
+                            return { id: parseInt(id, 10), name: users[id] };
+                        });
+                    }
+                    return {
+                        key: t.key,
+                        label: t.label,
+                        role_id: t.role_id,
+                        project_id: t.project_id,
+                        is_vacant: !!t.is_vacant,
+                        users: users
+                    };
+                });
+                box.setAttribute('data-hr-targets', JSON.stringify(targets));
+                box._hrPersonBound = false;
+                if (window.HR.bindPersonFirstCascade) {
+                    window.HR.bindPersonFirstCascade(box.parentNode || document);
+                }
+            })
+            .catch(function () {});
+    }
+
+    function bindProjectAndMom() {
+        var proj = document.getElementById('form-project_id');
+        if (proj && proj.dataset.ahvazProj !== '1') {
+            proj.dataset.ahvazProj = '1';
+            proj.addEventListener('change', onProjectChange);
+        }
+        var cat = getCategory();
+        if (cat && cat.dataset.ahvazMom !== '1') {
+            cat.dataset.ahvazMom = '1';
+            cat.addEventListener('change', function () {
+                updateReferenceField();
+                maybeExpandMomAssignees();
+            });
+        }
+    }
+
+
+
+    /* ---------- Always fill Project dropdown from JSON API ---------- */
+    function loadProjectDropdown() {
+        var proj = document.getElementById('form-project_id');
+        if (!proj) return;
+        var url = (proj.getAttribute('data-list-url') || '').replace(/&amp;/g, '&');
+        if (!url) {
+            url = '?controller=FormFieldController&action=projectList&plugin=AhvazTaskFields';
+        }
+        var selected = proj.getAttribute('data-selected') || proj.value || '';
+        fetch(url + (url.indexOf('?') >= 0 ? '&' : '?') + '_=' + Date.now(), {
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+        })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                var items = (data && data.projects) ? data.projects : [];
+                if (!items.length) return;
+                var html = '<option value="">— Select project —</option>';
+                items.forEach(function (p) {
+                    var sel = String(selected) === String(p.id) ? ' selected' : '';
+                    html += '<option value="' + p.id + '"' + sel + '>' + (p.name || ('#' + p.id)) + '</option>';
+                });
+                proj.innerHTML = html;
+                if (selected) {
+                    proj.value = String(selected);
+                }
+            })
+            .catch(function () { /* keep server-rendered options if any */ });
     }
 
     function boot() {
         bindForm();
+        bindProjectAndMom();
+        loadProjectDropdown();
         document.addEventListener('click', function () {
             setTimeout(bindForm, 250);
         });

@@ -440,12 +440,26 @@ class HierarchicalRoleController extends BaseController
             $rootRoleId = (int) $parts[1];
         }
 
+        $includeLevel2 = (int) $this->request->getStringParam('include_level2', '0') === 1
+            || (int) $this->request->getIntegerParam('include_level2', 0) === 1;
+
         $targets = array();
         $labels = array();
         if ($rootRoleId > 0) {
             // ONLY this role – never merge other posts of the user
             try {
                 $raw = $helper->getAssignableRoleTargetsForContext($userId, $acting);
+                // MOM category: also include department managers (level = 2)
+                if ($includeLevel2 && method_exists($helper, 'mergeLevel2RoleTargets')) {
+                    $raw = $helper->mergeLevel2RoleTargets($raw, $userId);
+                } elseif ($includeLevel2 && method_exists($helper, 'getLevel2RoleTargets')) {
+                    $extra = $helper->getLevel2RoleTargets($userId);
+                    foreach ($extra as $k => $t) {
+                        if (!isset($raw[$k])) {
+                            $raw[$k] = $t;
+                        }
+                    }
+                }
                 foreach ($raw as $key => $t) {
                     $users = array();
                     if (!empty($t['users']) && is_array($t['users'])) {
