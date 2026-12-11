@@ -99,15 +99,14 @@ $values = isset($values) ? $values : array();
                 <span class="req-score-live" id="req-score-badge">0</span>
             </div>
             <div class="req-section-body">
-                <p class="req-hint"><?= t('Choose Low / Medium / High for each factor. Score updates instantly (max 100).') ?></p>
+                <p class="req-hint"><?= t('Optional for Issue Register. Choose Low / Medium / High for each factor. Score updates instantly (max 100).') ?></p>
                 <div class="req-impact-grid">
                     <?php foreach ($dimensions as $dim): ?>
                         <div class="req-impact-card">
                             <label class="req-impact-label"><?= $this->text->e($dim['label']) ?></label>
                             <select name="impact[<?= $this->text->e($dim['code']) ?>]"
-                                    class="req-impact-select" required
-                                    data-weight="<?= $this->text->e($dim['weight']) ?>"
-                                    required>
+                                    class="req-impact-select"
+                                    data-weight="<?= $this->text->e($dim['weight']) ?>">
                                 <option value="">—</option>
                                 <?php foreach ($levels as $lv): ?>
                                     <option value="<?= $this->text->e($lv['code']) ?>"

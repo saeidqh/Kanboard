@@ -15,6 +15,17 @@ class ManualProgressController extends BaseController
         $task = $this->getTask();
         $values = $this->request->getValues();
         $pct = isset($values['manual_progress']) ? (int) $values['manual_progress'] : $this->request->getIntegerParam('manual_progress', -1);
+        $userId = (int) $this->userSession->getId();
+
+        // Only current owner (assignee) or admin may set self-reported progress
+        if (!$this->userSession->isAdmin() && (int) $task['owner_id'] !== $userId) {
+            if ($this->request->isAjax()) {
+                $this->response->json(array('ok' => false, 'message' => 'Not allowed'), 403);
+                return;
+            }
+            $this->flash->failure(t('Only the current assignee can set self-reported progress.'));
+            return $this->redirectTask($task);
+        }
 
         if ($pct < 0 || $pct > 100) {
             if ($this->request->isAjax()) {

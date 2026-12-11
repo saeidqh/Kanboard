@@ -1,20 +1,57 @@
 <?php
+/**
+ * Extra fields on task create form: Project (required dropdown) + Definition of Done.
+ * Projects list is loaded without isset() on magic container properties (isset breaks __get).
+ */
 $projectId  = isset($project['id']) ? (int) $project['id'] : (isset($values['project_id']) ? (int) $values['project_id'] : 0);
 $reference  = isset($values['reference']) ? $values['reference'] : '';
 $categoryId = isset($values['category_id']) ? (int) $values['category_id'] : 0;
 
-// Load via Helper (has $this->db from Base) — reliable outside template magic
 $projectOptions = array();
+
+// 1) Helper (registered in Plugin)
 try {
-    if (isset($this->helper) && isset($this->helper->taskFieldHelper)) {
-        $projectOptions = $this->helper->taskFieldHelper->getActiveProjectsList();
+    $list = $this->helper->taskFieldHelper->getActiveProjectsList();
+    if (is_array($list) && !empty($list)) {
+        $projectOptions = $list;
     }
 } catch (Exception $e) {
-    $projectOptions = array();
 }
+
+// 2) ProjectModel via template container magic (__get) — do NOT use isset()
+if (empty($projectOptions)) {
+    try {
+        $rows = $this->projectModel->getAllByStatus(1);
+        if (is_array($rows)) {
+            foreach ($rows as $p) {
+                if (!empty($p['id'])) {
+                    $projectOptions[(int) $p['id']] = isset($p['name']) ? $p['name'] : ('#' . $p['id']);
+                }
+            }
+        }
+    } catch (Exception $e) {
+    }
+}
+
+// 3) Raw DB
+if (empty($projectOptions)) {
+    try {
+        $rows = $this->db->table('projects')->eq('is_active', 1)->asc('name')->findAll();
+        if (is_array($rows)) {
+            foreach ($rows as $p) {
+                if (!empty($p['id'])) {
+                    $projectOptions[(int) $p['id']] = isset($p['name']) ? $p['name'] : ('#' . $p['id']);
+                }
+            }
+        }
+    } catch (Exception $e) {
+    }
+}
+
 if (!is_array($projectOptions)) {
     $projectOptions = array();
 }
+ksort($projectOptions, SORT_NUMERIC);
 
 $selectedProject = isset($values['project_id']) ? (int) $values['project_id'] : $projectId;
 if ($selectedProject <= 0 && $projectId > 0) {
@@ -23,6 +60,12 @@ if ($selectedProject <= 0 && $projectId > 0) {
 
 $listUrl = $this->url->href('FormFieldController', 'projectList', array('plugin' => 'AhvazTaskFields'));
 $metaUrl = $this->url->href('FormFieldController', 'projectFormMeta', array('plugin' => 'AhvazTaskFields'));
+
+// JSON for JS (no second round-trip required)
+$projectsJson = array();
+foreach ($projectOptions as $pid => $pname) {
+    $projectsJson[] = array('id' => (int) $pid, 'name' => $pname);
+}
 ?>
 <div class="form-column" data-ahvaz-field="project_id">
     <label for="form-project_id">
@@ -40,6 +83,7 @@ $metaUrl = $this->url->href('FormFieldController', 'projectFormMeta', array('plu
             </option>
         <?php endforeach; ?>
     </select>
+    <script type="application/json" id="ahvaz-projects-json"><?= json_encode($projectsJson, JSON_UNESCAPED_UNICODE) ?></script>
     <p class="form-help"><?= t('Required. The task will be created in this project.') ?></p>
 </div>
 

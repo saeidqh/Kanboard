@@ -207,7 +207,8 @@ public function save()
             $errors['assignee_id'] = array(t('Select a role (required)'));
         }
         $typeCode = !empty($values['request_type']) ? $values['request_type'] : 'other';
-        if (in_array($typeCode, array('issue', 'risk'), true)) {
+        // Impact assessment is OPTIONAL for Issue Register; still required for Risk
+        if ($typeCode === 'risk') {
             $dims = $this->requestTypeModel->getDimensions($typeCode);
             $impact = isset($values['impact']) && is_array($values['impact']) ? $values['impact'] : array();
             foreach ($dims as $dim) {

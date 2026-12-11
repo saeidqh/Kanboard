@@ -193,6 +193,6 @@ class Plugin extends Base
     public function getPluginName() { return 'Ahvaz Task Fields'; }
     public function getPluginDescription() { return 'DoD + Reference + Departments + Form field visibility'; }
     public function getPluginAuthor() { return 'Ahvaz005 Team'; }
-    public function getPluginVersion() { return '1.2.3'; }
+    public function getPluginVersion() { return '1.2.5'; }
     public function getCompatibleVersion() { return '>=1.2.20'; }
 }

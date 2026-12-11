@@ -9,8 +9,6 @@
         5: 'Department'
     };
 
-    var boundForms = false;
-
     function getForm() {
         var box = document.querySelector('.task-form-container');
         return box ? box.closest('form') : document.querySelector('form[action*="TaskCreation"], form[action*="TaskModification"]');
@@ -25,6 +23,9 @@
     }
     function getDoD() {
         return document.getElementById('form-definition_of_done') || document.querySelector('textarea[name="definition_of_done"]');
+    }
+    function getProjectSelect() {
+        return document.getElementById('form-project_id') || document.querySelector('select[name="project_id"][data-ahvaz-project-select]');
     }
 
     function ensureStar(labelEl) {
@@ -47,6 +48,11 @@
         var cat = getCategory();
         var ref = getReference();
         var dod = getDoD();
+        var proj = getProjectSelect();
+        if (proj) {
+            proj.setAttribute('required', 'required');
+            ensureStar(document.querySelector('label[for="form-project_id"]'));
+        }
         if (cat) {
             cat.setAttribute('required', 'required');
             ensureStar(document.querySelector('label[for="form-category_id"]'));
@@ -93,8 +99,12 @@
     function validateForm(e) {
         clearErrors();
         markRequired();
-        var cat = getCategory(), ref = getReference(), dod = getDoD();
+        var cat = getCategory(), ref = getReference(), dod = getDoD(), proj = getProjectSelect();
         var ok = true;
+        if (proj && isEmpty(proj)) {
+            showError(proj, 'Project is required.');
+            ok = false;
+        }
         if (isEmpty(dod)) { showError(dod, 'Definition of Done is required.'); ok = false; }
         if (isEmptyCategory(cat)) { showError(cat, 'Category is required.'); ok = false; }
         if (isEmpty(ref)) {
@@ -179,9 +189,11 @@
 
     function bindForm() {
         var form = getForm();
-        if (!form || form.dataset.ahvazVal === '1') return;
-        form.dataset.ahvazVal = '1';
-        form.addEventListener('submit', validateForm, true);
+        if (!form) return;
+        if (form.dataset.ahvazVal !== '1') {
+            form.dataset.ahvazVal = '1';
+            form.addEventListener('submit', validateForm, true);
+        }
         var cat = getCategory();
         if (cat && cat.dataset.ahvazCat !== '1') {
             cat.dataset.ahvazCat = '1';
@@ -190,9 +202,9 @@
         markRequired();
         updateReferenceField();
         bindProjectAndMom();
+        // Always (re)load project list when form is present — fixes empty dropdown in AJAX modal
+        loadProjectDropdown();
     }
-
-
 
     /* ---------- Project dropdown: refresh column/category/swimlane ---------- */
     function fillSelect(sel, items, keepValue) {
@@ -214,7 +226,7 @@
     }
 
     function onProjectChange() {
-        var proj = document.getElementById('form-project_id');
+        var proj = getProjectSelect();
         if (!proj || !proj.value) return;
         var url = proj.getAttribute('data-meta-url') || '';
         if (!url) {
@@ -231,9 +243,7 @@
                 fillSelect(document.getElementById('form-column_id') || document.querySelector('select[name="column_id"]'), data.columns || []);
                 fillSelect(document.getElementById('form-category_id') || document.querySelector('select[name="category_id"]'), data.categories || []);
                 fillSelect(document.getElementById('form-swimlane_id') || document.querySelector('select[name="swimlane_id"]'), data.swimlanes || []);
-                // Re-run reference field logic for new categories
                 updateReferenceField();
-                // MOM assignee expansion
                 maybeExpandMomAssignees();
             })
             .catch(function () {});
@@ -256,7 +266,6 @@
         if (!actingKey && acting && acting.tagName !== 'SELECT') {
             actingKey = acting.value || '';
         }
-        // If hidden single acting role
         if (!actingKey) {
             var hid = document.querySelector('input#hr-acting-as');
             if (hid) actingKey = hid.value || '';
@@ -299,7 +308,7 @@
     }
 
     function bindProjectAndMom() {
-        var proj = document.getElementById('form-project_id');
+        var proj = getProjectSelect();
         if (proj && proj.dataset.ahvazProj !== '1') {
             proj.dataset.ahvazProj = '1';
             proj.addEventListener('change', onProjectChange);
@@ -314,44 +323,138 @@
         }
     }
 
+    /* ---------- Fill Project dropdown: embedded JSON first, then API ---------- */
+    function applyProjectItems(proj, items, selected) {
+        if (!proj || !items || !items.length) return false;
+        var html = '<option value="">— Select project —</option>';
+        items.forEach(function (p) {
+            var sel = String(selected) === String(p.id) ? ' selected' : '';
+            html += '<option value="' + p.id + '"' + sel + '>' + (p.name || ('#' + p.id)) + '</option>';
+        });
+        proj.innerHTML = html;
+        if (selected) {
+            proj.value = String(selected);
+        }
+        if (proj.value) {
+            onProjectChange();
+        }
+        return true;
+    }
 
-
-    /* ---------- Always fill Project dropdown from JSON API ---------- */
     function loadProjectDropdown() {
-        var proj = document.getElementById('form-project_id');
+        var proj = getProjectSelect();
         if (!proj) return;
+        if (proj.dataset.ahvazLoading === '1') return;
+
+        var selected = proj.getAttribute('data-selected') || proj.value || '';
+
+        // 1) Embedded JSON from server (most reliable — no extra request)
+        var emb = document.getElementById('ahvaz-projects-json');
+        if (emb) {
+            try {
+                var embedded = JSON.parse(emb.textContent || '[]');
+                if (embedded && embedded.length) {
+                    applyProjectItems(proj, embedded, selected);
+                    // Still try API in background to refresh if needed
+                }
+            } catch (e) {}
+        }
+
+        // If already has real options (more than placeholder), skip API
+        if (proj.options && proj.options.length > 1) {
+            return;
+        }
+
+        proj.dataset.ahvazLoading = '1';
         var url = (proj.getAttribute('data-list-url') || '').replace(/&amp;/g, '&');
         if (!url) {
             url = '?controller=FormFieldController&action=projectList&plugin=AhvazTaskFields';
         }
-        var selected = proj.getAttribute('data-selected') || proj.value || '';
         fetch(url + (url.indexOf('?') >= 0 ? '&' : '?') + '_=' + Date.now(), {
             credentials: 'same-origin',
             headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
         })
-            .then(function (r) { return r.json(); })
+            .then(function (r) {
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.json();
+            })
             .then(function (data) {
                 var items = (data && data.projects) ? data.projects : [];
-                if (!items.length) return;
-                var html = '<option value="">— Select project —</option>';
-                items.forEach(function (p) {
-                    var sel = String(selected) === String(p.id) ? ' selected' : '';
-                    html += '<option value="' + p.id + '"' + sel + '>' + (p.name || ('#' + p.id)) + '</option>';
-                });
-                proj.innerHTML = html;
-                if (selected) {
-                    proj.value = String(selected);
-                }
+                applyProjectItems(proj, items, selected);
+                proj.dataset.ahvazLoading = '0';
             })
-            .catch(function () { /* keep server-rendered options if any */ });
+            .catch(function () {
+                proj.dataset.ahvazLoading = '0';
+            });
+    }
+
+    /**
+     * Watch for AJAX modal injection of the create-task form.
+     * Kanboard loads the form into #modal-content after click; our JS must
+     * re-bind and re-fill the project dropdown at that moment.
+     */
+    function observeModal() {
+        var targets = [
+            document.getElementById('modal-content'),
+            document.getElementById('modal-box'),
+            document.body
+        ];
+        var observer = new MutationObserver(function () {
+            var form = getForm();
+            var proj = getProjectSelect();
+            if (form || proj) {
+                // Slight delay so DOM is fully settled after AJAX inject
+                setTimeout(function () {
+                    bindForm();
+                }, 50);
+                setTimeout(function () {
+                    bindForm();
+                    loadProjectDropdown();
+                }, 300);
+            }
+        });
+        targets.forEach(function (el) {
+            if (el) {
+                try {
+                    observer.observe(el, { childList: true, subtree: true });
+                } catch (e) {}
+            }
+        });
     }
 
     function boot() {
         bindForm();
         bindProjectAndMom();
         loadProjectDropdown();
-        document.addEventListener('click', function () {
+        observeModal();
+
+        // Fallback: re-bind on any click (covers modal open, tabs, etc.)
+        document.addEventListener('click', function (ev) {
+            var t = ev.target;
+            // If user clicks a "create task" link/button, schedule bind after modal loads
+            var isCreateLink = false;
+            while (t && t !== document) {
+                if (t.tagName === 'A' || t.tagName === 'BUTTON') {
+                    var href = (t.getAttribute && t.getAttribute('href')) || '';
+                    var cls = (t.className || '') + '';
+                    if (href.indexOf('TaskCreation') >= 0 || cls.indexOf('task-board-button') >= 0 || cls.indexOf('add-task') >= 0) {
+                        isCreateLink = true;
+                        break;
+                    }
+                }
+                t = t.parentNode;
+            }
             setTimeout(bindForm, 250);
+            setTimeout(function () {
+                bindForm();
+                loadProjectDropdown();
+            }, 600);
+            if (isCreateLink) {
+                setTimeout(function () {
+                    bindForm();
+                    loadProjectDropdown();
+                }, 1000);
+            }
         });
     }
 

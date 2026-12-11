@@ -8,7 +8,7 @@ class TaskFieldHelper extends Base
 {
     /**
      * All active projects for the task-create Project dropdown.
-     * Returns [id => name] e.g. 1=>MIS, 2=>Kish, 3=>E&P
+     * Returns [id => name]
      */
     public function getActiveProjectsList()
     {
@@ -30,7 +30,6 @@ class TaskFieldHelper extends Base
 
         if (empty($list)) {
             try {
-                // Fallback: ProjectModel API (status 1 = active)
                 $rows = $this->projectModel->getAllByStatus(1);
                 foreach ($rows as $p) {
                     if (!is_array($p) || empty($p['id'])) {
@@ -42,13 +41,24 @@ class TaskFieldHelper extends Base
             }
         }
 
+        // Last resort: all projects (including inactive)
+        if (empty($list)) {
+            try {
+                $rows = $this->db->table('projects')->asc('id')->findAll();
+                foreach ($rows as $p) {
+                    $id = (int) $p['id'];
+                    if ($id > 0) {
+                        $list[$id] = $p['name'];
+                    }
+                }
+            } catch (\Exception $e) {
+            }
+        }
+
         ksort($list, SORT_NUMERIC);
         return $list;
     }
 
-    /**
-     * Server-side validation helper for Definition of Done + Reference rules
-     */
     public function validateTaskValues(array &$values, array &$errors)
     {
         if (empty(trim($values['definition_of_done'] ?? ''))) {
