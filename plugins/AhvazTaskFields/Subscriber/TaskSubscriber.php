@@ -29,17 +29,118 @@ class TaskSubscriber extends Base implements EventSubscriberInterface
         $this->enforceRequired($event, false);
     }
 
+    /**
+     * Write Definition of Done into definition_of_done table + optional tasks column.
+     * Does NOT call Plugin Loader APIs (getPlugin does not exist on Loader).
+     */
     protected function persistDoD(GenericEvent $event)
     {
-        $taskId = isset($event['task_id']) ? $event['task_id'] : (isset($event['task']['id']) ? $event['task']['id'] : null);
-        if (!$taskId) {
+        $taskId = isset($event['task_id']) ? (int) $event['task_id'] : 0;
+        if ($taskId <= 0 && isset($event['task']['id'])) {
+            $taskId = (int) $event['task']['id'];
+        }
+        if ($taskId <= 0) {
             return;
         }
-        $values = $this->request->getValues();
-        if (array_key_exists('definition_of_done', $values)) {
+
+        $text = '';
+        try {
+            $values = $this->request->getValues();
+            if (is_array($values) && array_key_exists('definition_of_done', $values)) {
+                $text = trim((string) $values['definition_of_done']);
+            }
+        } catch (\Exception $e) {
+        }
+
+        if ($text === '') {
+            try {
+                if (!empty($this->container['ahvaz_pending_dod'])) {
+                    $text = trim((string) $this->container['ahvaz_pending_dod']);
+                }
+            } catch (\Exception $e) {
+            }
+        }
+
+        if ($text === '') {
+            return;
+        }
+
+        $title = function_exists('mb_substr')
+            ? mb_substr($text, 0, 120, 'UTF-8')
+            : substr($text, 0, 120);
+        if ($title === '') {
+            $title = 'Definition of Done';
+        }
+
+        // 1) DefinitionOfDone plugin model (if registered in container)
+        $saved = false;
+        try {
+            if (isset($this->definitionOfDoneModel) && is_object($this->definitionOfDoneModel)) {
+                $existing = array();
+                try {
+                    $existing = $this->definitionOfDoneModel->getAll($taskId);
+                } catch (\Exception $e) {
+                    $existing = array();
+                }
+                $already = false;
+                if (is_array($existing)) {
+                    foreach ($existing as $row) {
+                        if (isset($row['text']) && trim((string) $row['text']) === $text) {
+                            $already = true;
+                            break;
+                        }
+                    }
+                }
+                if (!$already) {
+                    $position = is_array($existing) ? (count($existing) + 1) : 1;
+                    $this->definitionOfDoneModel->save(array(
+                        'task_id'  => $taskId,
+                        'title'    => $title,
+                        'text'     => $text,
+                        'status'   => 0,
+                        'position' => $position,
+                    ), false);
+                }
+                $saved = true;
+            }
+        } catch (\Exception $e) {
+            $saved = false;
+        }
+
+        // 2) Direct table insert (always safe fallback)
+        if (!$saved) {
+            try {
+                $dup = $this->db->table('definition_of_done')
+                    ->eq('task_id', $taskId)
+                    ->eq('text', $text)
+                    ->exists();
+                if (!$dup) {
+                    $count = 0;
+                    try {
+                        $count = (int) $this->db->table('definition_of_done')->eq('task_id', $taskId)->count();
+                    } catch (\Exception $e) {
+                        $count = 0;
+                    }
+                    $this->db->table('definition_of_done')->insert(array(
+                        'task_id'  => $taskId,
+                        'title'    => $title,
+                        'text'     => $text,
+                        'status'   => 0,
+                        'position' => $count + 1,
+                    ));
+                }
+                $saved = true;
+            } catch (\Exception $e) {
+                // table may not exist if DefinitionOfDone plugin not installed
+            }
+        }
+
+        // 3) Optional column on tasks
+        try {
             $this->db->table(TaskModel::TABLE)
                 ->eq('id', $taskId)
-                ->update(array('definition_of_done' => $values['definition_of_done']));
+                ->update(array('definition_of_done' => $text));
+        } catch (\Exception $e) {
         }
     }
 
@@ -48,12 +149,15 @@ class TaskSubscriber extends Base implements EventSubscriberInterface
      */
     protected function enforceRequired(GenericEvent $event, $isCreate)
     {
-        $values = $this->request->getValues();
+        try {
+            $values = $this->request->getValues();
+        } catch (\Exception $e) {
+            return;
+        }
         if (empty($values) || !is_array($values)) {
             return;
         }
 
-        // Only for task forms that include our fields (create/update from UI)
         $hasDoDKey = array_key_exists('definition_of_done', $values);
         $hasCatKey = array_key_exists('category_id', $values);
         $hasRefKey = array_key_exists('reference', $values);
@@ -83,7 +187,6 @@ class TaskSubscriber extends Base implements EventSubscriberInterface
         $taskId = isset($event['task_id']) ? $event['task_id'] : (isset($event['task']['id']) ? $event['task']['id'] : null);
 
         if ($isCreate && $taskId) {
-            // Roll back the task that was just created without required fields
             $this->db->table(TaskModel::TABLE)->eq('id', $taskId)->remove();
         }
 

@@ -64,6 +64,7 @@ class Plugin extends Base
         });
 
         // Accept project_id from form (do not force URL project only)
+        // Also stash Definition of Done so aftersave can push it into DefinitionOfDone plugin
         $this->hook->on('model:task:creation:prepare', function (array &$values) {
             $posted = array();
             try {
@@ -77,6 +78,21 @@ class Plugin extends Base
                     $values['project_id'] = $pid;
                 }
             }
+
+            // Stash DoD text (from values or raw POST) for aftersave
+            $dod = '';
+            if (isset($values['definition_of_done'])) {
+                $dod = trim((string) $values['definition_of_done']);
+            } elseif (isset($posted['definition_of_done'])) {
+                $dod = trim((string) $posted['definition_of_done']);
+            }
+            $this->container['ahvaz_pending_dod'] = $dod;
+
+            // Always remove from task insert payload — DoD is stored in definition_of_done
+            // table (and optionally tasks.definition_of_done via aftersave update).
+            // Leaving unknown/extra fields in persist can break task creation on strict MySQL.
+            unset($values['definition_of_done']);
+
             // Ensure column/swimlane belong to selected project
             $pid = isset($values['project_id']) ? (int) $values['project_id'] : 0;
             if ($pid > 0) {
@@ -106,55 +122,124 @@ class Plugin extends Base
             }
         });
 
-        // After create: push Definition of Done textarea into DefinitionOfDone plugin rows
+        // After create: push Definition of Done into DefinitionOfDone plugin table + optional tasks column
         $this->hook->on('model:task:creation:aftersave', function ($taskId) {
             $taskId = (int) $taskId;
             if ($taskId <= 0) {
                 return;
             }
-            $posted = array();
-            try {
-                $posted = $this->request->getValues();
-            } catch (\Exception $e) {
-                return;
+
+            $text = '';
+            if (!empty($this->container['ahvaz_pending_dod'])) {
+                $text = trim((string) $this->container['ahvaz_pending_dod']);
             }
-            $text = isset($posted['definition_of_done']) ? trim((string) $posted['definition_of_done']) : '';
+            if ($text === '') {
+                try {
+                    $posted = $this->request->getValues();
+                    $text = isset($posted['definition_of_done']) ? trim((string) $posted['definition_of_done']) : '';
+                } catch (\Exception $e) {
+                    $text = '';
+                }
+            }
+            // Clear stash
+            try { unset($this->container['ahvaz_pending_dod']); } catch (\Exception $e) {}
+
             if ($text === '') {
                 return;
             }
-            // 1) Column on tasks (legacy / Ahvaz)
-            try {
-                $this->db->table(\Kanboard\Model\TaskModel::TABLE)
-                    ->eq('id', $taskId)
-                    ->update(array('definition_of_done' => $text));
-            } catch (\Exception $e) {
-            }
-            // 2) DefinitionOfDone plugin checklist table
-            try {
-                if (isset($this->definitionOfDoneModel) && is_object($this->definitionOfDoneModel)) {
-                    $title = function_exists('mb_substr') ? mb_substr($text, 0, 120, 'UTF-8') : substr($text, 0, 120);
+
+            $this->persistDefinitionOfDone($taskId, $text);
+        });
+    }
+
+    /**
+     * Write Definition of Done into:
+     *  1) definition_of_done table (DefinitionOfDone plugin checklist — shown on task detail)
+     *  2) tasks.definition_of_done column if present (legacy / Ahvaz)
+     */
+    public function persistDefinitionOfDone($taskId, $text)
+    {
+        $taskId = (int) $taskId;
+        $text = trim((string) $text);
+        if ($taskId <= 0 || $text === '') {
+            return false;
+        }
+
+        $title = function_exists('mb_substr') ? mb_substr($text, 0, 120, 'UTF-8') : substr($text, 0, 120);
+        if ($title === '') {
+            $title = 'Definition of Done';
+        }
+
+        $ok = false;
+
+        // 1) Preferred: DefinitionOfDone plugin model
+        try {
+            if (isset($this->definitionOfDoneModel) && is_object($this->definitionOfDoneModel)) {
+                // Avoid duplicate if already inserted for this task with same text
+                $existing = array();
+                try {
+                    $existing = $this->definitionOfDoneModel->getAll($taskId);
+                } catch (\Exception $e) {
+                    $existing = array();
+                }
+                $already = false;
+                if (is_array($existing)) {
+                    foreach ($existing as $row) {
+                        if (isset($row['text']) && trim((string) $row['text']) === $text) {
+                            $already = true;
+                            break;
+                        }
+                    }
+                }
+                if (!$already) {
+                    $position = is_array($existing) ? (count($existing) + 1) : 1;
                     $this->definitionOfDoneModel->save(array(
                         'task_id'  => $taskId,
-                        'title'    => $title !== '' ? $title : 'Definition of Done',
+                        'title'    => $title,
                         'text'     => $text,
                         'status'   => 0,
-                        'position' => 1,
+                        'position' => $position,
                     ), false);
-                } else {
-                    // Fallback direct insert if plugin model not wired into container
+                }
+                $ok = true;
+            }
+        } catch (\Exception $e) {
+            $ok = false;
+        }
+
+        // 2) Direct insert into definition_of_done (works even if model not wired)
+        if (!$ok) {
+            try {
+                $count = $this->db->table('definition_of_done')->eq('task_id', $taskId)->count();
+                // Skip if identical text already present
+                $dup = $this->db->table('definition_of_done')
+                    ->eq('task_id', $taskId)
+                    ->eq('text', $text)
+                    ->exists();
+                if (!$dup) {
                     $this->db->table('definition_of_done')->insert(array(
                         'task_id'  => $taskId,
-                        'title'    => (function_exists('mb_substr') ? mb_substr($text, 0, 120, 'UTF-8') : substr($text, 0, 120)),
+                        'title'    => $title,
                         'text'     => $text,
                         'status'   => 0,
-                        'position' => 1,
+                        'position' => ((int) $count) + 1,
                     ));
                 }
+                $ok = true;
             } catch (\Exception $e) {
+                $ok = false;
             }
-        });
+        }
 
+        // 3) Optional column on tasks
+        try {
+            $this->db->table(\Kanboard\Model\TaskModel::TABLE)
+                ->eq('id', $taskId)
+                ->update(array('definition_of_done' => $text));
+        } catch (\Exception $e) {
+        }
 
+        return $ok;
     }
 
     public function onTaskSave($event)
@@ -165,9 +250,7 @@ class Plugin extends Base
         }
         $values = $this->request->getValues();
         if (array_key_exists('definition_of_done', $values)) {
-            $this->db->table(TaskModel::TABLE)
-                ->eq('id', $taskId)
-                ->update(array('definition_of_done' => $values['definition_of_done']));
+            $this->persistDefinitionOfDone((int) $taskId, (string) $values['definition_of_done']);
         }
     }
 
@@ -193,6 +276,6 @@ class Plugin extends Base
     public function getPluginName() { return 'Ahvaz Task Fields'; }
     public function getPluginDescription() { return 'DoD + Reference + Departments + Form field visibility'; }
     public function getPluginAuthor() { return 'Ahvaz005 Team'; }
-    public function getPluginVersion() { return '1.2.5'; }
+    public function getPluginVersion() { return '1.2.8'; }
     public function getCompatibleVersion() { return '>=1.2.20'; }
 }
