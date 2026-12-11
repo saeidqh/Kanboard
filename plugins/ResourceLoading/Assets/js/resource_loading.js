@@ -47,6 +47,13 @@
     }
 
     // ---------- UI helpers ----------
+    function formatYmd(d) {
+        var y = d.getFullYear();
+        var m = String(d.getMonth() + 1).padStart(2, '0');
+        var day = String(d.getDate()).padStart(2, '0');
+        return y + '/' + m + '/' + day;
+    }
+
     function setStatus(msg) {
         var el = document.getElementById('resource-loading-status');
         if (el) el.textContent = msg;
@@ -64,6 +71,22 @@
         return input ? input.value : '';
     }
 
+    /**
+     * PersianBoard: visible .form-date has name REMOVED; a hidden input with the
+     * SAME name holds Gregorian. Always prefer named inputs (FormData / query).
+     * Never read #start_date / #end_date by id for submit — that is Jalali on server.
+     */
+    function readNamedDate(name, fallbackId) {
+        var nodes = document.querySelectorAll('input[name="' + name + '"]');
+        if (nodes && nodes.length) {
+            // last named input = PersianBoard alt (gregorian)
+            var v = nodes[nodes.length - 1].value;
+            if (v) return v;
+        }
+        var el = document.getElementById(fallbackId);
+        return el && el.value ? el.value : '';
+    }
+
     function getFormValues() {
         var form = getForm();
         if (!form) return {};
@@ -78,7 +101,11 @@
                 data[key] = value;
             }
         });
-        // checkbox
+        // Dates: force Gregorian from named/hidden field
+        data.start_date = readNamedDate('start_date', 'start_date');
+        data.end_date = readNamedDate('end_date', 'end_date');
+        var c = document.getElementById('capacity');
+        if (c && c.value !== '') data.capacity = c.value;
         var wd = document.getElementById('working_days_only');
         data.working_days_only = (wd && wd.checked) ? '1' : '0';
         return data;
@@ -219,7 +246,7 @@
         var legendEl = document.getElementById('resource-loading-legend');
         if (legendEl) {
             legendEl.textContent = 'Tasks: ' + (data.task_count || 0) +
-                ' | Capacity: ' + data.capacity + 'h' +
+                ' | Range: ' + (data.start_date || '') + ' → ' + (data.end_date || '') + ' | Capacity: ' + data.capacity + 'h' +
                 (data.working_days_only ? ' | Working days only' : '');
         }
 
@@ -355,10 +382,10 @@
                 var form = getForm();
                 if (form) form.reset();
                 var today = new Date();
-                document.getElementById('start_date').value = today.toISOString().slice(0, 10);
+                document.getElementById('start_date').value = formatYmd(today);
                 var endD = new Date();
                 endD.setDate(endD.getDate() + 30);
-                document.getElementById('end_date').value = endD.toISOString().slice(0, 10);
+                document.getElementById('end_date').value = formatYmd(endD);
                 document.getElementById('capacity').value = 8;
                 var wd = document.getElementById('working_days_only');
                 if (wd) wd.checked = true;

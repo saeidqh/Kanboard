@@ -112,7 +112,19 @@ class Plugin extends Base
 
         // Persist owner_role_id only – never write owner_role_key (not a DB column)
         $stripRoleKey = function (array &$values) {
-            unset($values['owner_role_key'], $values['hr_role_key'], $values['hr_owner_role_key'], $values['files'], $values['screenshot'], $values['another_task'], $values['duplicate_multiple_projects']);
+            // Form-only fields — MUST NOT be written to tasks table
+            unset(
+                $values['owner_role_key'],
+                $values['hr_role_key'],
+                $values['hr_owner_role_key'],
+                $values['hr_acting_as'],   // Create-as-role selector (not a DB column)
+                $values['files'],
+                $values['screenshot'],
+                $values['another_task'],
+                $values['duplicate_multiple_projects'],
+                $values['csrf'],
+                $values['csrf_token']
+            );
             if (isset($_POST['owner_role_id']) && $_POST['owner_role_id'] !== '') {
                 $values['owner_role_id'] = (int) $_POST['owner_role_id'];
             } elseif (!empty($_POST['owner_role_key']) && strpos($_POST['owner_role_key'], ':') !== false) {

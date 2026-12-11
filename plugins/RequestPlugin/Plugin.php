@@ -9,6 +9,11 @@ class Plugin extends Base
 {
     public function initialize()
     {
+        // Ensure RequestModel is in DIC for templates (badge count)
+        $this->container['requestModel'] = $this->container->factory(function ($c) {
+            return new \Kanboard\Plugin\RequestPlugin\Model\RequestModel($c);
+        });
+
         $this->helper->register('requestHelper', '\Kanboard\Plugin\RequestPlugin\Helper\RequestHelper');
 
         $this->route->addRoute('/requests', 'RequestController', 'index', 'RequestPlugin');
@@ -128,7 +133,7 @@ class Plugin extends Base
     public function getPluginName() { return 'Request'; }
     public function getPluginDescription() { return 'Typed requests with org hierarchy, impact scoring, attachments, task links'; }
     public function getPluginAuthor() { return 'Custom'; }
-    public function getPluginVersion() { return '1.2.0'; }
+    public function getPluginVersion() { return '1.2.5'; }
     public function getCompatibleVersion() { return '>=1.2.0'; }
     public function getPluginHomepage() { return ''; }
 }

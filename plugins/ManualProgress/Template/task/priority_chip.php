@@ -58,10 +58,10 @@ $requestUrl = $this->url->href('RequestController', 'createFromTask', array(
 </li>
 <style>
 .prio-text { font-weight: 700; font-size: 14px; margin-right: 12px; }
-.prio-text-low { color: #2e7d32; }
-.prio-text-medium { color: #f9a825; }
-.prio-text-high { color: #ef6c00; }
-.prio-text-emergency { color: #c62828; }
+.prio-text-low { color: #5B9BD5; }
+.prio-text-medium { color: #2F5597; }
+.prio-text-high { color: #1e3a6e; }
+.prio-text-emergency { color: #172554; }
 .tf-action-btns { display: inline-flex; gap: 8px; align-items: center; vertical-align: middle; }
 .tf-btn-action {
   display: inline-flex;

@@ -1,14 +1,21 @@
 <?php
 $tab = isset($tab) ? $tab : 'inbox';
-$inbox = isset($inbox) ? $inbox : (isset($requests) && $tab === 'inbox' ? $requests : array());
-$sent = isset($sent) ? $sent : (isset($requests) && $tab === 'sent' ? $requests : array());
-if ($tab === 'all' && empty($inbox) && empty($sent) && !empty($requests)) {
-    // single list mode for All
-}
+$inbox = isset($inbox) ? $inbox : array();
+$sent = isset($sent) ? $sent : array();
+$types = isset($types) ? $types : array();
+$statuses = isset($statuses) ? $statuses : array();
+$priorities = isset($priorities) ? $priorities : array();
+$fi = isset($filters_inbox) ? $filters_inbox : array('q'=>'','type'=>'','status'=>'','priority'=>'');
+$fs = isset($filters_sent) ? $filters_sent : array('q'=>'','type'=>'','status'=>'','priority'=>'');
 $isAll = ($tab === 'all');
+$listBase = $this->url->href('RequestController', 'inbox', array('plugin' => 'RequestPlugin'));
+
+function req_h($v) {
+    return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+}
 ?>
 <div class="page-header req-page-header">
-    <h2><?= t('Requests') ?></h2>
+    <h2><i class="fa fa-exchange"></i> <?= t('Requests') ?></h2>
     <ul>
         <li>
             <?= $this->modal->large('plus', t('New Request'), 'RequestController', 'create', array('plugin' => 'RequestPlugin')) ?>
@@ -18,17 +25,51 @@ $isAll = ($tab === 'all');
 
 <?php if (!$isAll): ?>
 <div class="req-dashboard">
+
     <div class="req-dash-col req-dash-inbox">
         <div class="req-dash-head req-dash-head-inbox">
             <h3><i class="fa fa-inbox"></i> <?= t('Inbox') ?></h3>
             <span class="req-dash-count"><?= count($inbox) ?></span>
         </div>
+
+        <!-- SEARCH INBOX: always visible under blue header -->
+        <div class="req-search-wrap req-search-wrap-inbox">
+            <form method="get" action="<?= $listBase ?>" class="req-search-form">
+                <div class="req-search-row">
+                    <input type="search" name="iq" class="req-search-input" value="<?= req_h($fi['q'] ?? '') ?>" placeholder="<?= t('Search inbox…') ?>">
+                    <select name="itype" class="req-search-select">
+                        <option value=""><?= t('Type') ?></option>
+                        <?php foreach ($types as $t): ?>
+                            <?php $title = ($t['code'] === 'issue') ? t('Issue Register') : $t['title']; ?>
+                            <option value="<?= req_h($t['code']) ?>" <?= (!empty($fi['type']) && $fi['type'] === $t['code']) ? 'selected' : '' ?>><?= req_h($title) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <select name="istatus" class="req-search-select">
+                        <option value=""><?= t('Status') ?></option>
+                        <?php foreach ($statuses as $code => $label): ?>
+                            <option value="<?= req_h($code) ?>" <?= (!empty($fi['status']) && $fi['status'] === $code) ? 'selected' : '' ?>><?= req_h($label) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <select name="ipriority" class="req-search-select">
+                        <option value=""><?= t('Priority') ?></option>
+                        <?php foreach ($priorities as $code => $label): ?>
+                            <option value="<?= req_h($code) ?>" <?= (isset($fi['priority']) && (string)$fi['priority'] === (string)$code && $fi['priority'] !== '') ? 'selected' : '' ?>><?= req_h($label) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <input type="hidden" name="sq" value="<?= req_h($fs['q'] ?? '') ?>">
+                    <input type="hidden" name="stype" value="<?= req_h($fs['type'] ?? '') ?>">
+                    <input type="hidden" name="sstatus" value="<?= req_h($fs['status'] ?? '') ?>">
+                    <input type="hidden" name="spriority" value="<?= req_h($fs['priority'] ?? '') ?>">
+                    <button type="submit" class="btn btn-blue btn-sm"><?= t('Search') ?></button>
+                </div>
+            </form>
+        </div>
+
         <div class="req-dash-body">
             <?php if (empty($inbox)): ?>
                 <div class="req-empty"><?= t('No incoming requests.') ?></div>
             <?php else: ?>
-                <?php foreach ($inbox as $r): ?>
-                    <?php
+                <?php foreach ($inbox as $r):
                     $score = isset($r['score_total']) && $r['score_total'] !== null ? (float)$r['score_total'] : null;
                     $scoreClass = 'score-none';
                     if ($score !== null) {
@@ -36,24 +77,25 @@ $isAll = ($tab === 'all');
                         elseif ($score >= 40) $scoreClass = 'score-mid';
                         else $scoreClass = 'score-low';
                     }
-                    ?>
-                    <a class="req-card <?= $scoreClass ?>"
-                       href="<?= $this->url->href('RequestController','show',array('plugin'=>'RequestPlugin','request_id'=>$r['id'])) ?>">
-                        <div class="req-card-top">
-                            <span class="req-card-ref"><?= $this->text->e($r['reference']) ?></span>
-                            <?php if ($score !== null): ?>
-                                <span class="req-card-score"><?= $this->text->e($score) ?></span>
-                            <?php endif; ?>
-                        </div>
-                        <div class="req-card-title"><?= $this->text->e($r['title']) ?></div>
-                        <div class="req-card-meta">
-                            <span><?= $this->text->e(isset($r['requester_name']) ? $r['requester_name'] : '') ?></span>
-                            <span class="req-status req-status-<?= $this->text->e($r['status']) ?>"><?= $this->text->e(isset($r['status_label']) ? $r['status_label'] : $r['status']) ?></span>
-                        </div>
-                        <?php if (!empty($r['request_type'])): ?>
-                            <span class="req-card-type"><?= $this->text->e($r['request_type']) ?></span>
-                        <?php endif; ?>
-                    </a>
+                    $status = isset($r['status']) ? $r['status'] : '';
+                    $typeLabel = isset($r['type_label']) ? $r['type_label'] : '';
+                ?>
+                <a class="req-card <?= $scoreClass ?>" href="<?= $this->url->href('RequestController','show',array('plugin'=>'RequestPlugin','request_id'=>$r['id'])) ?>">
+                    <div class="req-card-top">
+                        <span class="req-card-ref"><?= $this->text->e($r['reference']) ?></span>
+                        <span class="req-card-badges">
+                            <?php if ($typeLabel): ?><span class="req-badge req-badge-type"><?= $this->text->e($typeLabel) ?></span><?php endif; ?>
+                            <span class="req-badge req-badge-status status-<?= $this->text->e($status) ?>"><?= $this->text->e(isset($r['status_label']) ? $r['status_label'] : $status) ?></span>
+                            <?php if ($score !== null): ?><span class="req-card-score"><?= $this->text->e($score) ?></span><?php endif; ?>
+                        </span>
+                    </div>
+                    <div class="req-card-title"><?= $this->text->e($r['title']) ?></div>
+                    <div class="req-card-meta">
+                        <span><i class="fa fa-user"></i> <?= $this->text->e(isset($r['requester_name']) ? $r['requester_name'] : '') ?></span>
+                        <span><i class="fa fa-hand-paper-o"></i> <?= $this->text->e(isset($r['holder_name']) ? $r['holder_name'] : '') ?></span>
+                        <span><i class="fa fa-folder-o"></i> <?= $this->text->e(isset($r['project_name']) ? $r['project_name'] : '') ?></span>
+                    </div>
+                </a>
                 <?php endforeach; ?>
             <?php endif; ?>
         </div>
@@ -64,12 +106,45 @@ $isAll = ($tab === 'all');
             <h3><i class="fa fa-paper-plane"></i> <?= t('Sent') ?></h3>
             <span class="req-dash-count"><?= count($sent) ?></span>
         </div>
+
+        <!-- SEARCH SENT: always visible under green header -->
+        <div class="req-search-wrap req-search-wrap-sent">
+            <form method="get" action="<?= $listBase ?>" class="req-search-form">
+                <div class="req-search-row">
+                    <input type="search" name="sq" class="req-search-input" value="<?= req_h($fs['q'] ?? '') ?>" placeholder="<?= t('Search sent…') ?>">
+                    <select name="stype" class="req-search-select">
+                        <option value=""><?= t('Type') ?></option>
+                        <?php foreach ($types as $t): ?>
+                            <?php $title = ($t['code'] === 'issue') ? t('Issue Register') : $t['title']; ?>
+                            <option value="<?= req_h($t['code']) ?>" <?= (!empty($fs['type']) && $fs['type'] === $t['code']) ? 'selected' : '' ?>><?= req_h($title) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <select name="sstatus" class="req-search-select">
+                        <option value=""><?= t('Status') ?></option>
+                        <?php foreach ($statuses as $code => $label): ?>
+                            <option value="<?= req_h($code) ?>" <?= (!empty($fs['status']) && $fs['status'] === $code) ? 'selected' : '' ?>><?= req_h($label) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <select name="spriority" class="req-search-select">
+                        <option value=""><?= t('Priority') ?></option>
+                        <?php foreach ($priorities as $code => $label): ?>
+                            <option value="<?= req_h($code) ?>" <?= (isset($fs['priority']) && (string)$fs['priority'] === (string)$code && $fs['priority'] !== '') ? 'selected' : '' ?>><?= req_h($label) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <input type="hidden" name="iq" value="<?= req_h($fi['q'] ?? '') ?>">
+                    <input type="hidden" name="itype" value="<?= req_h($fi['type'] ?? '') ?>">
+                    <input type="hidden" name="istatus" value="<?= req_h($fi['status'] ?? '') ?>">
+                    <input type="hidden" name="ipriority" value="<?= req_h($fi['priority'] ?? '') ?>">
+                    <button type="submit" class="btn btn-blue btn-sm"><?= t('Search') ?></button>
+                </div>
+            </form>
+        </div>
+
         <div class="req-dash-body">
             <?php if (empty($sent)): ?>
-                <div class="req-empty"><?= t('No sent requests.') ?></div>
+                <div class="req-empty"><?= t('No sent or forwarded requests.') ?></div>
             <?php else: ?>
-                <?php foreach ($sent as $r): ?>
-                    <?php
+                <?php foreach ($sent as $r):
                     $score = isset($r['score_total']) && $r['score_total'] !== null ? (float)$r['score_total'] : null;
                     $scoreClass = 'score-none';
                     if ($score !== null) {
@@ -77,59 +152,48 @@ $isAll = ($tab === 'all');
                         elseif ($score >= 40) $scoreClass = 'score-mid';
                         else $scoreClass = 'score-low';
                     }
-                    ?>
-                    <a class="req-card <?= $scoreClass ?>"
-                       href="<?= $this->url->href('RequestController','show',array('plugin'=>'RequestPlugin','request_id'=>$r['id'])) ?>">
-                        <div class="req-card-top">
-                            <span class="req-card-ref"><?= $this->text->e($r['reference']) ?></span>
-                            <?php if ($score !== null): ?>
-                                <span class="req-card-score"><?= $this->text->e($score) ?></span>
+                    $status = isset($r['status']) ? $r['status'] : '';
+                    $typeLabel = isset($r['type_label']) ? $r['type_label'] : '';
+                ?>
+                <a class="req-card <?= $scoreClass ?>" href="<?= $this->url->href('RequestController','show',array('plugin'=>'RequestPlugin','request_id'=>$r['id'])) ?>">
+                    <div class="req-card-top">
+                        <span class="req-card-ref"><?= $this->text->e($r['reference']) ?></span>
+                        <span class="req-card-badges">
+                            <?php if ($typeLabel): ?><span class="req-badge req-badge-type"><?= $this->text->e($typeLabel) ?></span><?php endif; ?>
+                            <span class="req-badge req-badge-status status-<?= $this->text->e($status) ?>"><?= $this->text->e(isset($r['status_label']) ? $r['status_label'] : $status) ?></span>
+                            <?php if (!empty($r['i_forwarded'])): ?>
+                                <span class="req-badge req-badge-fwd"><i class="fa fa-share"></i> <?= t('You forwarded') ?></span>
                             <?php endif; ?>
-                        </div>
-                        <div class="req-card-title"><?= $this->text->e($r['title']) ?></div>
-                        <div class="req-card-meta">
-                            <span><?= $this->text->e(isset($r['holder_name']) ? $r['holder_name'] : '') ?></span>
-                            <span class="req-status req-status-<?= $this->text->e($r['status']) ?>"><?= $this->text->e(isset($r['status_label']) ? $r['status_label'] : $r['status']) ?></span>
-                        </div>
-                        <?php if (!empty($r['request_type'])): ?>
-                            <span class="req-card-type"><?= $this->text->e($r['request_type']) ?></span>
-                        <?php endif; ?>
-                    </a>
+                            <?php if ($score !== null): ?><span class="req-card-score"><?= $this->text->e($score) ?></span><?php endif; ?>
+                        </span>
+                    </div>
+                    <div class="req-card-title"><?= $this->text->e($r['title']) ?></div>
+                    <div class="req-card-meta">
+                        <span><i class="fa fa-user"></i> <?= $this->text->e(isset($r['requester_name']) ? $r['requester_name'] : '') ?></span>
+                        <span><i class="fa fa-hand-paper-o"></i> <?= $this->text->e(isset($r['holder_name']) ? $r['holder_name'] : '') ?></span>
+                        <span><i class="fa fa-folder-o"></i> <?= $this->text->e(isset($r['project_name']) ? $r['project_name'] : '') ?></span>
+                    </div>
+                </a>
                 <?php endforeach; ?>
             <?php endif; ?>
         </div>
     </div>
 </div>
 <?php else: ?>
-    <!-- All tab: table view -->
-    <div class="table-list">
-        <?php if (empty($requests)): ?>
-            <p class="alert"><?= t('No requests found.') ?></p>
-        <?php else: ?>
-            <table class="table-fixed table-small">
-                <thead>
-                <tr>
-                    <th><?= t('Reference') ?></th>
-                    <th><?= t('Title') ?></th>
-                    <th><?= t('Score') ?></th>
-                    <th><?= t('Status') ?></th>
-                    <th><?= t('Updated') ?></th>
-                    <th></th>
-                </tr>
-                </thead>
-                <tbody>
+<div class="req-dashboard">
+    <div class="req-dash-col">
+        <div class="req-dash-head"><h3><?= t('All') ?></h3></div>
+        <div class="req-dash-body">
+            <?php if (empty($requests)): ?>
+                <div class="req-empty"><?= t('No requests.') ?></div>
+            <?php else: ?>
                 <?php foreach ($requests as $r): ?>
-                    <tr>
-                        <td><strong><?= $this->text->e($r['reference']) ?></strong></td>
-                        <td><?= $this->url->link($this->text->e($r['title']), 'RequestController', 'show', array('plugin'=>'RequestPlugin','request_id'=>$r['id'])) ?></td>
-                        <td><?= isset($r['score_total']) ? $this->text->e($r['score_total']) : '—' ?></td>
-                        <td><span class="req-status req-status-<?= $this->text->e($r['status']) ?>"><?= $this->text->e(isset($r['status_label'])?$r['status_label']:$r['status']) ?></span></td>
-                        <td><?= $this->dt->datetime(!empty($r['updated_at']) ? strtotime($r['updated_at']) : 0) ?></td>
-                        <td><?= $this->url->link(t('Open'), 'RequestController', 'show', array('plugin'=>'RequestPlugin','request_id'=>$r['id']), false, 'btn btn-blue btn-sm') ?></td>
-                    </tr>
+                    <a class="req-card" href="<?= $this->url->href('RequestController','show',array('plugin'=>'RequestPlugin','request_id'=>$r['id'])) ?>">
+                        <div class="req-card-title"><?= $this->text->e($r['title']) ?></div>
+                    </a>
                 <?php endforeach; ?>
-                </tbody>
-            </table>
-        <?php endif; ?>
+            <?php endif; ?>
+        </div>
     </div>
+</div>
 <?php endif; ?>

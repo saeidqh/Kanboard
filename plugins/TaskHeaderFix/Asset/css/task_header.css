@@ -1,0 +1,30 @@
+/**
+ * Soft fix only: project-header full width above task body.
+ * Does NOT override #task-view / sidebar internal layout (that caused the narrow column).
+ */
+
+body #main > .project-header {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  float: none !important;
+  clear: both !important;
+  box-sizing: border-box !important;
+  margin: 0 0 10px 0 !important;
+}
+
+body #main > .project-header .views-switcher-component ul.views > li {
+  display: inline-block !important;
+  float: none !important;
+}
+
+/* Undo v1.0.0 damage if browser still has old rules cached — force normal block flow */
+body.controller-TaskViewController #main,
+body[data-controller="TaskViewController"] #main {
+  display: block !important;
+}
+
+body #main > .sidebar-container#task-view {
+  clear: both !important;
+  float: none !important;
+}

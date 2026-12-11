@@ -2,7 +2,7 @@
 
 namespace Kanboard\Plugin\RequestPlugin\Schema;
 
-const VERSION = 3;
+const VERSION = 4;
 
 function version_1($pdo)
 {
@@ -165,7 +165,7 @@ function version_3($pdo)
         array('document', 'Document Request', 'Document create / review / approval', 20, 'document'),
         array('technical', 'Technical Request', 'Technical support or engineering change', 30, 'technical'),
         array('risk', 'Risk Request', 'Risk identification and treatment', 40, 'risk'),
-        array('issue', 'Issue Request', 'Issue with multi-factor impact scoring', 50, 'issue'),
+        array('issue', 'Issue Register', 'Issue register with multi-factor impact scoring', 50, 'issue'),
         array('other', 'Other Request', 'General request', 60, 'generic'),
     );
     foreach ($types as $t) {
@@ -210,4 +210,12 @@ function version_3($pdo)
             $pdo->quote($code), $pdo->quote($label), $i
         ));
     }
+}
+
+function version_4($pdo)
+{
+    // Rename Issue Request → Issue Register
+    try {
+        $pdo->exec("UPDATE request_types SET title = 'Issue Register', description = 'Issue register with multi-factor impact scoring' WHERE code = 'issue'");
+    } catch (Exception $e) {}
 }

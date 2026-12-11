@@ -165,13 +165,105 @@ class RequestModel extends Base
         return $q->desc('score_total')->desc('updated_at')->findAll();
     }
 
+    /**
+     * Sent box = requests I created OR requests I forwarded away.
+     * After forward, item leaves Inbox (holder changed) and appears here with status Forwarded.
+     */
     public function getSentForContext($userId, array $ctx = null)
     {
-        $q = $this->db->table(self::TABLE)->eq('requester_id', (int)$userId);
+        $userId = (int) $userId;
+        $forwardedIds = $this->getRequestIdsForwardedBy($userId);
+
+        $q = $this->db->table(self::TABLE)->beginOr()
+            ->eq('requester_id', $userId);
+        if (!empty($forwardedIds)) {
+            $q->in('id', $forwardedIds);
+        }
+        $q->closeOr();
+
         if ($ctx && !empty($ctx['mode']) && $ctx['mode'] === 'role' && !empty($ctx['project_id'])) {
-            $q->eq('project_id', (int)$ctx['project_id']);
+            $q->eq('project_id', (int) $ctx['project_id']);
         }
         return $q->desc('updated_at')->findAll();
+    }
+
+    /**
+     * Request IDs that this user has forwarded at least once.
+     */
+    public function getRequestIdsForwardedBy($userId)
+    {
+        $userId = (int) $userId;
+        if ($userId <= 0) {
+            return array();
+        }
+        try {
+            $rows = $this->db->table('request_history')
+                ->eq('user_id', $userId)
+                ->eq('action', 'forwarded')
+                ->findAllByColumn('request_id');
+            return array_values(array_unique(array_map('intval', $rows ?: array())));
+        } catch (\Exception $e) {
+            return array();
+        }
+    }
+
+    /**
+     * Filter a list of request rows by search criteria (title, type, status, ref, people, priority).
+     */
+    public function filterRequests(array $rows, array $filters)
+    {
+        $q = isset($filters['q']) ? mb_strtolower(trim($filters['q']), 'UTF-8') : '';
+        $type = isset($filters['type']) ? trim($filters['type']) : '';
+        $status = isset($filters['status']) ? trim($filters['status']) : '';
+        $priority = isset($filters['priority']) ? trim((string) $filters['priority']) : '';
+
+        $out = array();
+        foreach ($rows as $r) {
+            if ($type !== '' && (string) ($r['request_type'] ?? '') !== $type) {
+                continue;
+            }
+            if ($status !== '' && (string) ($r['status'] ?? '') !== $status) {
+                continue;
+            }
+            if ($priority !== '' && (string) ($r['priority'] ?? '') !== $priority) {
+                continue;
+            }
+            if ($q !== '') {
+                $hay = mb_strtolower(implode(' ', array(
+                    $r['title'] ?? '',
+                    $r['reference'] ?? '',
+                    $r['external_reference'] ?? '',
+                    $r['description'] ?? '',
+                    $r['requester_name'] ?? '',
+                    $r['assignee_name'] ?? '',
+                    $r['holder_name'] ?? '',
+                    $r['project_name'] ?? '',
+                    $r['request_type'] ?? '',
+                    $r['status_label'] ?? '',
+                    $r['status'] ?? '',
+                )), 'UTF-8');
+                if (mb_strpos($hay, $q, 0, 'UTF-8') === false) {
+                    continue;
+                }
+            }
+            $out[] = $r;
+        }
+        return $out;
+    }
+
+    public function getSent($userId)
+    {
+        return $this->getSentForContext($userId, null);
+    }
+
+    public function countInbox($userId)
+    {
+        return (int) $this->db->table(self::TABLE)
+            ->eq('current_holder_id', (int) $userId)
+            ->neq('status', self::STATUS_COMPLETED)
+            ->neq('status', self::STATUS_CANCELLED)
+            ->neq('status', self::STATUS_REJECTED)
+            ->count();
     }
 
     public function getInbox($userId)
@@ -187,13 +279,6 @@ class RequestModel extends Base
             ->findAll();
     }
 
-    public function getSent($userId)
-    {
-        return $this->db->table(self::TABLE)
-            ->eq('requester_id', $userId)
-            ->desc('updated_at')
-            ->findAll();
-    }
 
     public function getAllForUser($userId)
     {
@@ -403,9 +488,47 @@ class RequestModel extends Base
             $r['status_label'] = self::getStatuses()[$r['status']] ?? $r['status'];
             $r['priority_label'] = self::getPriorities()[$r['priority']] ?? $r['priority'];
             $r['is_converted'] = !empty($r['linked_task_id']);
+            $r['type_label'] = $this->typeLabel($r['request_type'] ?? 'other');
         }
 
         return $rows;
+    }
+
+    public function typeLabel($code)
+    {
+        static $map = null;
+        if ($map === null) {
+            $map = array();
+            try {
+                foreach ($this->requestTypeModel->getActiveTypes() as $t) {
+                    $map[$t['code']] = $t['title'];
+                }
+            } catch (\Exception $e) {
+            }
+            // Professional display names
+            $map['issue'] = t('Issue Register');
+            if (!isset($map['document'])) {
+                $map['document'] = t('Document Request');
+            }
+        }
+        $code = (string) $code;
+        return isset($map[$code]) ? $map[$code] : $code;
+    }
+
+    /**
+     * Did this user forward this request?
+     */
+    public function userHasForwarded($requestId, $userId)
+    {
+        try {
+            return $this->db->table('request_history')
+                ->eq('request_id', (int) $requestId)
+                ->eq('user_id', (int) $userId)
+                ->eq('action', 'forwarded')
+                ->exists();
+        } catch (\Exception $e) {
+            return false;
+        }
     }
 
     /**

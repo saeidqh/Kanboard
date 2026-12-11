@@ -174,38 +174,54 @@ $values = isset($values) ? $values : array();
         </section>
         <?php endif; ?>
 
-        <!-- Section: Recipient -->
+        <!-- Section: Recipient (Person → Role) -->
         <section class="req-section">
             <div class="req-section-title"><i class="fa fa-users"></i> <?= t('Send to') ?></div>
-            <div class="req-section-body req-row-2">
+            <?php
+            $targetsJson = array();
+            foreach ($roleTargets as $key => $t) {
+                $users = array();
+                if (!empty($t['users']) && is_array($t['users'])) {
+                    foreach ($t['users'] as $uid => $uname) {
+                        $users[] = array('id' => (int) $uid, 'name' => $uname);
+                    }
+                }
+                $targetsJson[] = array(
+                    'key' => (string) $key,
+                    'label' => isset($t['label']) ? $t['label'] : '',
+                    'role_id' => (int) $t['role_id'],
+                    'project_id' => (int) $t['project_id'],
+                    'is_vacant' => !empty($t['is_vacant']),
+                    'users' => $users,
+                );
+            }
+            $targetsJsonStr = json_encode($targetsJson, JSON_UNESCAPED_UNICODE);
+            ?>
+            <div class="req-section-body req-row-2"
+                 data-hr-person-first="request"
+                 data-hr-targets="<?= $this->text->e($targetsJsonStr) ?>">
                 <div class="form-group">
-                    <label><?= t('Role + Project') ?> <span class="req-req">*</span></label>
-                    <select id="hr-role-select" class="hr-role-select" required
-                            data-user-select="form-assignee_id"
-                            data-users-url="<?= $this->url->href('HierarchicalRoleController','usersInRole',array('plugin'=>'HierarchicalRoles')) ?>">
-                        <option value="">— <?= t('Select role') ?> —</option>
-                        <?php foreach ($roleTargets as $key=>$t): ?>
-                            <option value="<?= $this->text->e($key) ?>"
-                                    data-role-id="<?= (int)$t['role_id'] ?>"
-                                    data-project-id="<?= (int)$t['project_id'] ?>"
-                                    data-vacant="<?= !empty($t['is_vacant'])?'1':'0' ?>">
-                                <?= $this->text->e($t['label']) ?>
-                            </option>
-                        <?php endforeach; ?>
+                    <label><?= t('Recipient') ?> <span class="req-req">*</span></label>
+                    <select name="assignee_id" id="form-assignee_id"
+                            class="hr-person-select hr-user-select"
+                            data-placeholder="<?= t('Select person') ?>"
+                            data-vacant-label="<?= t('Vacant roles (no person)') ?>">
+                        <option value="">— <?= t('Select person') ?> —</option>
                     </select>
-                    <input type="hidden" name="owner_role_id" id="hr-owner-role-id" value="">
-                </div>
-                <div class="form-group">
-                    <label><?= t('Recipient') ?></label>
-                    <select name="assignee_id" id="form-assignee_id" class="hr-user-select">
-                        <option value="0">— <?= t('Select a role first') ?> —</option>
-                    </select>
-                    <p id="hr-vacant-hint" class="req-hint-warn" style="display:none;">
-                        <?= t('This role is vacant – request will be addressed to the role') ?>
-                    </p>
                     <?php if (!empty($errors['assignee_id'])): ?>
                         <span class="form-error"><?= $this->text->e($errors['assignee_id'][0]) ?></span>
                     <?php endif; ?>
+                </div>
+                <div class="form-group">
+                    <label><?= t('Role + Project') ?> <span class="req-req">*</span></label>
+                    <select id="hr-role-select" class="hr-role-select" required
+                            data-placeholder="<?= t('Select role') ?>">
+                        <option value="">— <?= t('Select person first') ?> —</option>
+                    </select>
+                    <input type="hidden" name="owner_role_id" id="hr-owner-role-id" class="hr-owner-role-id" value="">
+                    <p id="hr-vacant-hint" class="hr-vacant-hint req-hint-warn" style="display:none;">
+                        <?= t('This role is vacant – request will be addressed to the role') ?>
+                    </p>
                 </div>
             </div>
         </section>

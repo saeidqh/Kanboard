@@ -24,12 +24,12 @@
         <div class="form-columns">
             <div class="form-column">
                 <label for="start_date"><?= t('From') ?></label>
-                <input type="date" name="start_date" id="start_date" value="<?= date('Y-m-d') ?>" class="form-input">
+                <input type="text" name="start_date" id="start_date" value="<?= date('Y/m/d') ?>" class="form-input form-date" placeholder="YYYY/MM/DD" autocomplete="off">
                 <div class="jalali-hint" id="start_jalali"></div>
             </div>
             <div class="form-column">
                 <label for="end_date"><?= t('To') ?></label>
-                <input type="date" name="end_date" id="end_date" value="<?= date('Y-m-d', strtotime('+' . (int)$default_days . ' days')) ?>" class="form-input">
+                <input type="text" name="end_date" id="end_date" value="<?= date('Y/m/d', strtotime('+' . (int)$default_days . ' days')) ?>" class="form-input form-date" placeholder="YYYY/MM/DD" autocomplete="off">
                 <div class="jalali-hint" id="end_jalali"></div>
             </div>
             <div class="form-column">
@@ -39,7 +39,7 @@
             <div class="form-column" style="padding-top:22px">
                 <label class="checkbox-label">
                     <input type="checkbox" name="working_days_only" id="working_days_only" value="1" checked>
-                    <?= t('Working days only (exclude Fri & Sat)') ?>
+                    <?= t('Working days only (exclude Thu & Fri)') ?>
                 </label>
             </div>
         </div>

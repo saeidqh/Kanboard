@@ -75,6 +75,12 @@ $categoryLabel = isset($categories[$rq['category']]) ? $categories[$rq['category
         <?php if ($can_act || $can_convert || $can_forward || $is_requester || $is_holder): ?>
         <div class="panel req-actions">
             <h3><?= t('Actions') ?></h3>
+            <div class="req-action-help">
+                <p><strong><?= t('Accept') ?>:</strong> <?= t('You take ownership. Request stays in your Inbox until you Mark Complete (or someone forwards again).') ?></p>
+                <p><strong><?= t('Reject') ?>:</strong> <?= t('You decline. Request leaves Inbox and is closed as Rejected for the sender.') ?></p>
+                <p><strong><?= t('Forward') ?>:</strong> <?= t('Leaves your Inbox and appears in your Sent with a “You forwarded” badge.') ?></p>
+                <p><strong><?= t('Mark Complete') ?>:</strong> <?= t('Work is finished. Closes the request for everyone.') ?></p>
+            </div>
             <div class="req-action-buttons">
                 <?php if ($can_act && in_array($rq['status'], array('submitted', 'forwarded', 'under_review'), true)): ?>
                     <form method="post" action="<?= $this->url->href('RequestController', 'accept', array('plugin' => 'RequestPlugin', 'request_id' => $rq['id'])) ?>" class="req-inline-form">
@@ -93,28 +99,44 @@ $categoryLabel = isset($categories[$rq['category']]) ? $categories[$rq['category
                     <?php
                         // REQUEST forward = BOTTOM-UP targets (parents / requestable), never task assignable list
                         $forwardTargets = isset($forward_targets) ? $forward_targets : array();
+                        $fwdJson = array();
+                        foreach ($forwardTargets as $key => $t) {
+                            $users = array();
+                            if (!empty($t['users']) && is_array($t['users'])) {
+                                foreach ($t['users'] as $uid => $uname) {
+                                    $users[] = array('id' => (int) $uid, 'name' => $uname);
+                                }
+                            }
+                            $fwdJson[] = array(
+                                'key' => (string) $key,
+                                'label' => isset($t['label']) ? $t['label'] : '',
+                                'role_id' => (int) $t['role_id'],
+                                'project_id' => (int) $t['project_id'],
+                                'is_vacant' => !empty($t['is_vacant']),
+                                'users' => $users,
+                            );
+                        }
+                        $fwdJsonStr = json_encode($fwdJson, JSON_UNESCAPED_UNICODE);
                     ?>
                     <form method="post" action="<?= $this->url->href('RequestController', 'forward', array('plugin' => 'RequestPlugin', 'request_id' => $rq['id'])) ?>" class="req-inline-form req-forward-form">
                         <?= $this->form->csrf() ?>
-                        <input type="hidden" name="owner_role_id" id="hr-owner-role-id-fwd" value="">
-                        <select id="hr-role-select-fwd" class="hr-role-select req-forward-role" required
-                                data-user-select="form-assignee_id-fwd"
-                                data-users-url="<?= $this->url->href('HierarchicalRoleController','usersInRole',array('plugin'=>'HierarchicalRoles')) ?>">
-                            <option value="">— <?= t('Forward to role (up hierarchy)…') ?> —</option>
-                            <?php foreach ($forwardTargets as $key => $t): ?>
-                                <option value="<?= $this->text->e($key) ?>"
-                                        data-role-id="<?= (int)$t['role_id'] ?>"
-                                        data-project-id="<?= (int)$t['project_id'] ?>"
-                                        data-vacant="<?= !empty($t['is_vacant']) ? '1' : '0' ?>">
-                                    <?= $this->text->e($t['label']) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                        <select name="to_user_id" id="form-assignee_id-fwd" class="hr-user-select req-forward-user" required>
-                            <option value="0">— <?= t('Select a role first') ?> —</option>
-                        </select>
-                        <input type="text" name="note" placeholder="<?= t('Note (optional)') ?>" class="form-input-small">
-                        <button type="submit" class="btn btn-blue"><?= t('Forward') ?></button>
+                        <div data-hr-person-first="request-forward"
+                             data-hr-targets="<?= $this->text->e($fwdJsonStr) ?>"
+                             style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;">
+                            <select name="to_user_id" id="form-assignee_id-fwd"
+                                    class="hr-person-select hr-user-select req-forward-user" required
+                                    data-placeholder="<?= t('Select person') ?>"
+                                    data-vacant-label="<?= t('Vacant roles (no person)') ?>">
+                                <option value="">— <?= t('Select person') ?> —</option>
+                            </select>
+                            <select id="hr-role-select-fwd" class="hr-role-select req-forward-role" required
+                                    data-placeholder="<?= t('Select role') ?>">
+                                <option value="">— <?= t('Select person first') ?> —</option>
+                            </select>
+                            <input type="hidden" name="owner_role_id" id="hr-owner-role-id-fwd" class="hr-owner-role-id" value="">
+                            <input type="text" name="note" placeholder="<?= t('Note (optional)') ?>" class="form-input-small">
+                            <button type="submit" class="btn btn-blue"><?= t('Forward') ?></button>
+                        </div>
                     </form>
                     <?php if (empty($forwardTargets)): ?>
                         <p class="alert alert-info" style="margin-top:8px;"><?= t('No upward role targets for request forward.') ?></p>

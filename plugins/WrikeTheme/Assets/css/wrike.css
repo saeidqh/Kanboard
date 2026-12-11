@@ -978,9 +978,9 @@ span.task-icon-age-column {
 .task-board-category a { color: #0073EA }
 .task-board-category a:hover { text-decoration: underline; color: #0060C0 }
 
-.task-date { font-weight: 500; color: #323338 }
-span.task-date-today { opacity: 1.0; color: #0073EA }
-span.task-date-overdue { opacity: 1.0; color: #E44258 }
+.task-date { font-weight: 600; color: #ffffff }
+span.task-date-today { opacity: 1.0; color: #e0f2fe; font-weight: 700 }
+span.task-date-overdue { opacity: 1.0; color: #ef4444; font-weight: 700 }
 
 /* Tags */
 .task-tags li {
@@ -1409,8 +1409,8 @@ body.night-mode .task-board-category a { color: #8C9BB0 }
 body.night-mode .table-list-category { background: #243050; color: #8C9BB0 }
 
 /* --- Dates ---------------------------------------------- */
-body.night-mode span.task-date-today { color: #579BFC }
-body.night-mode span.task-date-overdue { color: #E44258 }
+body.night-mode span.task-date-today { color: #e0f2fe }
+body.night-mode span.task-date-overdue { color: #f87171 }
 
 /* --- Forms ---------------------------------------------- */
 body.night-mode input[type="number"],

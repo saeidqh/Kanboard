@@ -198,16 +198,133 @@ class ResourceLoadingController extends BaseController
     /**
      * Core calculation shared by data() and export()
      */
+    /**
+     * Read a form value from POST body first, then query string.
+     * (Kanboard getStringParam often misses application/x-www-form-urlencoded POST fields.)
+     */
+    private function formValue($key, $default = '')
+    {
+        if (isset($_POST[$key]) && $_POST[$key] !== '') {
+            return is_array($_POST[$key]) ? $_POST[$key] : trim((string) $_POST[$key]);
+        }
+        $values = $this->request->getValues();
+        if (isset($values[$key]) && $values[$key] !== '' && $values[$key] !== null) {
+            return is_array($values[$key]) ? $values[$key] : trim((string) $values[$key]);
+        }
+        $q = $this->request->getStringParam($key, null);
+        if ($q !== null && $q !== '') {
+            return $q;
+        }
+        return $default;
+    }
+
+    /**
+     * Jalali → Gregorian (when year is in Iranian range ~1200-1500).
+     * PersianBoard on server often posts Jalali in the visible field if JS mis-reads it.
+     */
+    private function jalaliToGregorian($jy, $jm, $jd)
+    {
+        $jy = (int) $jy;
+        $jm = (int) $jm;
+        $jd = (int) $jd;
+        $gy = ($jy <= 979) ? 621 : 1600;
+        $jy -= ($jy <= 979) ? 0 : 979;
+        $days = (365 * $jy) + ((int)($jy / 33) * 8) + ((int)((($jy % 33) + 3) / 4))
+              + 78 + $jd + (($jm < 7) ? ($jm - 1) * 31 : (($jm - 7) * 30) + 186);
+        $gy += 400 * ((int)($days / 146097));
+        $days %= 146097;
+        if ($days > 36524) {
+            $gy += 100 * ((int)(--$days / 36524));
+            $days %= 36524;
+            if ($days >= 365) {
+                $days++;
+            }
+        }
+        $gy += 4 * ((int)($days / 1461));
+        $days %= 1461;
+        if ($days > 365) {
+            $gy += (int)(($days - 1) / 365);
+            $days = ($days - 1) % 365;
+        }
+        $gd = $days + 1;
+        $sal_a = array(0, 31, (($gy % 4 === 0 && $gy % 100 !== 0) || ($gy % 400 === 0)) ? 29 : 28,
+            31, 30, 31, 30, 31, 31, 30, 31, 30, 31);
+        for ($gm = 1; $gm <= 12 && $gd > $sal_a[$gm]; $gm++) {
+            $gd -= $sal_a[$gm];
+        }
+        return array($gy, $gm, $gd);
+    }
+
+    /**
+     * Normalize date from:
+     * - PersianBoard hidden Gregorian (Y/m/d or Y-m-d)
+     * - accidental Jalali (year 12xx-15xx) → convert
+     * - m/d/Y US style sometimes from browsers
+     */
+    private function normalizeDate($value, $fallback)
+    {
+        $value = trim((string) $value);
+        if ($value === '') {
+            return $fallback;
+        }
+        // Persian / Arabic digits → English
+        $value = strtr($value, array(
+            '۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9',
+            '٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9',
+        ));
+        $value = str_replace('.', '/', $value);
+
+        if (preg_match('/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/', $value, $m)) {
+            $y = (int) $m[1];
+            $mo = (int) $m[2];
+            $d = (int) $m[3];
+            // Jalali year range used in Iran systems
+            if ($y >= 1200 && $y <= 1500) {
+                list($y, $mo, $d) = $this->jalaliToGregorian($y, $mo, $d);
+            }
+            if (!checkdate($mo, $d, $y)) {
+                return $fallback;
+            }
+            return sprintf('%04d-%02d-%02d', $y, $mo, $d);
+        }
+
+        // m/d/Y or d/m/Y with year last
+        if (preg_match('/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/', $value, $m)) {
+            $a = (int) $m[1];
+            $b = (int) $m[2];
+            $y = (int) $m[3];
+            // prefer m/d/Y if first > 12 is impossible
+            if ($a > 12) {
+                $d = $a; $mo = $b;
+            } else {
+                $mo = $a; $d = $b;
+            }
+            if ($y >= 1200 && $y <= 1500) {
+                list($y, $mo, $d) = $this->jalaliToGregorian($y, $mo, $d);
+            }
+            if (!checkdate($mo, $d, $y)) {
+                return $fallback;
+            }
+            return sprintf('%04d-%02d-%02d', $y, $mo, $d);
+        }
+
+        $ts = strtotime($value);
+        return $ts ? date('Y-m-d', $ts) : $fallback;
+    }
+
     private function computeWorkload()
     {
         $user = $this->getUser();
         $accessibleProjectIds = array_keys($this->projectUserRoleModel->getProjectsByUser($user['id']));
 
-        $startDate = $this->request->getStringParam('start_date', date('Y-m-d'));
-        $endDate = $this->request->getStringParam('end_date', date('Y-m-d', strtotime('+30 days')));
-        $capacity = (float) $this->request->getStringParam('capacity', 8);
-        $workingDaysOnly = $this->request->getStringParam('working_days_only', '1') === '1'
-            || $this->request->getStringParam('working_days_only', '1') === 'true';
+        $startDate = $this->normalizeDate($this->formValue('start_date', ''), date('Y-m-d'));
+        $endDate = $this->normalizeDate($this->formValue('end_date', ''), date('Y-m-d', strtotime('+30 days')));
+        $capacity = (float) $this->formValue('capacity', 8);
+        if ($capacity <= 0) {
+            $capacity = 8;
+        }
+        $wdRaw = $this->formValue('working_days_only', '1');
+        $workingDaysOnly = ($wdRaw === '1' || $wdRaw === 'true' || $wdRaw === 'on');
 
         $values = $this->request->getValues();
         $selectedUserIds = isset($values['user_ids']) ? (array) $values['user_ids'] : array();
@@ -445,6 +562,8 @@ class ResourceLoadingController extends BaseController
             'task_count' => count($tasks),
             'working_days_only' => $workingDaysOnly,
             'hierarchy_scoped' => ($hierarchyVisible !== null),
+            'start_date' => $startDate,
+            'end_date' => $endDate,
         );
     }
 
@@ -460,13 +579,14 @@ class ResourceLoadingController extends BaseController
     }
 
     /**
-     * Iran weekend: Friday (5) and Saturday (6)
-     * PHP date('w'): 0=Sun ... 5=Fri, 6=Sat
+     * Iran office weekend: Thursday (4) and Friday (5)
+     * PHP date('w'): 0=Sun, 4=Thu, 5=Fri, 6=Sat
+     * NOT Friday+Saturday.
      */
     private function isWorkingDay($timestamp)
     {
         $w = (int) date('w', $timestamp);
-        return $w !== 5 && $w !== 6;
+        return $w !== 4 && $w !== 5;
     }
 
     private function countWorkingDays($startTs, $endTs, $workingDaysOnly)

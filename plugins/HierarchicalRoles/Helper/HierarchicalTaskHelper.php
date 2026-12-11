@@ -5,27 +5,18 @@ namespace Kanboard\Plugin\HierarchicalRoles\Helper;
 use Kanboard\Helper\TaskHelper;
 
 /**
- * Replaces core Assignee dropdown with Role + Project / Assignee cascade.
+ * Replaces core Assignee dropdown with Person → Role cascade.
  * Core assignee field is never rendered.
  */
 class HierarchicalTaskHelper extends TaskHelper
 {
-    /**
-     * @param array $users      Core list – used only as fallback
-     * @param array $values
-     * @param array $errors
-     * @param array $attributes
-     * @return string
-     */
     public function renderAssigneeField(array $users, array $values, array $errors = array(), array $attributes = array())
     {
         if (isset($values['project_id']) && ! $this->helper->projectRole->canChangeAssignee($values)) {
             return '';
         }
 
-        $projectId = isset($values['project_id']) ? (int) $values['project_id'] : 0;
         $userId = (int) $this->userSession->getId();
-
         $h = new HierarchicalRoleHelper($this->container);
         $ctx = $h->getActiveContext();
         $actingKey = null;
@@ -35,7 +26,6 @@ class HierarchicalTaskHelper extends TaskHelper
 
         $roleTargets = array();
         try {
-            // All-context with multiple roles: targets stay empty until "Create as role" is chosen (AJAX)
             $actingOptions = $h->getActingRoleOptions($userId);
             if ($actingKey) {
                 $roleTargets = $h->getAssignableRoleTargetsForContext($userId, $actingKey);
@@ -44,15 +34,14 @@ class HierarchicalTaskHelper extends TaskHelper
                 $actingKey = $onlyKey;
                 $roleTargets = $h->getAssignableRoleTargetsForContext($userId, $onlyKey);
             } else {
-                // multiple roles + All → empty list; JS fills after selection
                 $roleTargets = array();
             }
         } catch (\Exception $e) {
             $roleTargets = array();
         }
 
-        $selectedRoleKey = '';
         $selectedUserId = isset($values['owner_id']) ? (int) $values['owner_id'] : 0;
+        $selectedRoleKey = '';
         if (!empty($values['owner_role_id'])) {
             $rid = (int) $values['owner_role_id'];
             foreach ($roleTargets as $k => $t) {
@@ -63,95 +52,60 @@ class HierarchicalTaskHelper extends TaskHelper
             }
         }
 
-        $usersUrl = $this->helper->url->href(
-            'HierarchicalRoleController',
-            'usersInRole',
-            array('plugin' => 'HierarchicalRoles')
-        );
-
-        $html = '<div class="hr-task-role-assignee" id="hr-task-role-assignee-box">';
-        $actingOptions = $h->getActingRoleOptions($userId);
-        $activeCtx = $h->getActiveContext();
-        $needActing = empty($activeCtx['mode']) || $activeCtx['mode'] !== 'role';
         $assignableUrl = $this->helper->url->href('HierarchicalRoleController', 'assignableTargets', array('plugin' => 'HierarchicalRoles'));
+        $actingOptions = $h->getActingRoleOptions($userId);
+        $needActing = true;
 
-        $roleTargets = array();
+        $html = '<div class="hr-task-role-assignee">';
 
+        // Create-as-role when multiple posts
         if ($needActing && count($actingOptions) === 1) {
             $onlyKey = (string) array_keys($actingOptions)[0];
             $html .= '<input type="hidden" name="hr_acting_as" id="hr-acting-as" value="'
                 . htmlspecialchars($onlyKey, ENT_QUOTES, 'UTF-8')
                 . '" data-assignable-url="' . htmlspecialchars($assignableUrl, ENT_QUOTES, 'UTF-8') . '">';
-            // single role: server-side load once
-            try {
-                $roleTargets = $h->getAssignableRoleTargetsForContext($userId, $onlyKey);
-            } catch (\Exception $e) {
-                $roleTargets = array();
-            }
         } elseif ($needActing && count($actingOptions) > 1) {
             $html .= '<div class="hr-acting-as-box">';
             $html .= '<label for="hr-acting-as">' . t('Create as role') . ' *</label>';
             $html .= '<select id="hr-acting-as" name="hr_acting_as" required class="hr-acting-as"';
             $html .= ' data-assignable-url="' . htmlspecialchars($assignableUrl, ENT_QUOTES, 'UTF-8') . '">';
-            $html .= '<option value="">— ' . t('Select your role for this task') . ' —</option>';
+            $html .= '<option value="">— ' . t('Select your role') . ' —</option>';
             foreach ($actingOptions as $ak => $alabel) {
-                $html .= '<option value="' . htmlspecialchars((string) $ak, ENT_QUOTES, 'UTF-8') . '">'
-                    . htmlspecialchars($alabel, ENT_QUOTES, 'UTF-8') . '</option>';
+                $sel = ($actingKey && (string) $ak === (string) $actingKey) ? ' selected' : '';
+                $html .= '<option value="' . htmlspecialchars((string) $ak, ENT_QUOTES, 'UTF-8') . '"' . $sel . '>';
+                $html .= htmlspecialchars($alabel, ENT_QUOTES, 'UTF-8');
+                $html .= '</option>';
             }
             $html .= '</select></div>';
-            $roleTargets = array(); // CRITICAL: empty until AJAX for selected acting role
-        } elseif ($actingKey) {
-            try {
-                $roleTargets = $h->getAssignableRoleTargetsForContext($userId, $actingKey);
-            } catch (\Exception $e) {
-                $roleTargets = array();
-            }
+            $roleTargets = array();
         }
 
-        $html .= '<div class="hr-role-user-row">';
+        $targetsJson = $this->targetsToJson($roleTargets);
 
-        // Role + Project
-        $html .= '<div class="form-group hr-field">';
-        $html .= '<label for="hr-task-role-select">' . t('Role + Project') . '</label>';
-        $html .= '<select id="hr-task-role-select" class="hr-role-select"';
-        $html .= ' data-user-select="form-owner_id"';
-        $html .= ' data-users-url="' . htmlspecialchars($usersUrl, ENT_QUOTES, 'UTF-8') . '">';
-        $html .= '<option value="">— ' . t('Select role') . ' —</option>';
+        $html .= '<div class="hr-role-user-row" data-hr-person-first="task" data-hr-targets="'
+            . htmlspecialchars($targetsJson, ENT_QUOTES, 'UTF-8') . '">';
 
-        if (!empty($roleTargets)) {
-            foreach ($roleTargets as $key => $t) {
-                $sel = ($selectedRoleKey === $key) ? ' selected' : '';
-                $vacant = !empty($t['is_vacant']) ? '1' : '0';
-                $html .= '<option value="' . htmlspecialchars($key, ENT_QUOTES, 'UTF-8') . '"';
-                $html .= ' data-role-id="' . (int) $t['role_id'] . '"';
-                $html .= ' data-project-id="' . (int) $t['project_id'] . '"';
-                $html .= ' data-vacant="' . $vacant . '"' . $sel . '>';
-                $html .= htmlspecialchars($t['label'], ENT_QUOTES, 'UTF-8');
-                $html .= '</option>';
-            }
-        }
-
+        // 1) Person first
+        $html .= '<div class="hr-field">';
+        $html .= '<label for="form-owner_id">' . t('Assignee') . '</label>';
+        $html .= '<select name="owner_id" id="form-owner_id" class="hr-person-select hr-user-select"';
+        $html .= ' data-selected="' . (int) $selectedUserId . '"';
+        $html .= ' data-placeholder="' . htmlspecialchars(t('Select person'), ENT_QUOTES, 'UTF-8') . '"';
+        $html .= ' data-vacant-label="' . htmlspecialchars(t('Vacant roles (no person)'), ENT_QUOTES, 'UTF-8') . '">';
+        $html .= '<option value="">— ' . t('Select person') . ' —</option>';
         $html .= '</select>';
-        $roleIdVal = !empty($values['owner_role_id']) ? (int) $values['owner_role_id'] : '';
-        $html .= '<input type="hidden" name="owner_role_id" id="hr-owner-role-id" value="' . $roleIdVal . '">';
         $html .= '</div>';
 
-        // Assignee
-        $html .= '<div class="form-group hr-field">';
-        $html .= '<label for="form-owner_id">' . t('Assignee') . '</label>';
-        $html .= '<select name="owner_id" id="form-owner_id" class="hr-user-select">';
-        $html .= '<option value="0">' . ($selectedRoleKey ? '—' : t('Select a role first')) . '</option>';
-
-        if ($selectedRoleKey && !empty($roleTargets[$selectedRoleKey]['users'])) {
-            foreach ($roleTargets[$selectedRoleKey]['users'] as $uid => $uname) {
-                $sel = ((int) $uid === $selectedUserId) ? ' selected' : '';
-                $html .= '<option value="' . (int) $uid . '"' . $sel . '>';
-                $html .= htmlspecialchars($uname, ENT_QUOTES, 'UTF-8');
-                $html .= '</option>';
-            }
-        }
-
+        // 2) Role second
+        $html .= '<div class="hr-field">';
+        $html .= '<label for="hr-task-role-select">' . t('Role + Project') . '</label>';
+        $html .= '<select id="hr-task-role-select" class="hr-role-select hr-task-role-select"';
+        $html .= ' data-selected="' . htmlspecialchars($selectedRoleKey, ENT_QUOTES, 'UTF-8') . '"';
+        $html .= ' data-placeholder="' . htmlspecialchars(t('Select role'), ENT_QUOTES, 'UTF-8') . '">';
+        $html .= '<option value="">— ' . t('Select person first') . ' —</option>';
         $html .= '</select>';
+        $roleIdVal = !empty($values['owner_role_id']) ? (int) $values['owner_role_id'] : '';
+        $html .= '<input type="hidden" name="owner_role_id" id="hr-owner-role-id" class="hr-owner-role-id" value="' . $roleIdVal . '">';
         $html .= '<p class="hr-vacant-hint" id="hr-vacant-hint" style="display:none;">';
         $html .= t('This role is vacant – task will be assigned to the role itself');
         $html .= '</p>';
@@ -166,26 +120,48 @@ class HierarchicalTaskHelper extends TaskHelper
 .hr-task-role-assignee label{display:block;font-weight:600;margin-bottom:4px;font-size:13px}
 .hr-task-role-assignee select{width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid #cfd8dc;border-radius:6px;font-size:13px}
 .hr-vacant-hint{color:#e65100;font-size:12px;margin-top:4px}
+.hr-acting-as-box{margin-bottom:10px}
 </style>';
 
         return $html;
     }
 
     /**
-     * Priority labels: Low / Medium / High / Emergency (instead of raw 0..n)
+     * Encode role targets for data-hr-targets (person-first JS).
      */
+    protected function targetsToJson(array $roleTargets)
+    {
+        $out = array();
+        foreach ($roleTargets as $key => $t) {
+            $users = array();
+            if (!empty($t['users']) && is_array($t['users'])) {
+                foreach ($t['users'] as $uid => $uname) {
+                    $users[] = array('id' => (int) $uid, 'name' => $uname);
+                }
+            }
+            $out[] = array(
+                'key' => (string) $key,
+                'label' => isset($t['label']) ? $t['label'] : '',
+                'role_id' => (int) $t['role_id'],
+                'project_id' => (int) $t['project_id'],
+                'is_vacant' => !empty($t['is_vacant']),
+                'users' => $users,
+            );
+        }
+        return json_encode($out, JSON_UNESCAPED_UNICODE);
+    }
+
     public function renderPriorityField(array $project, array $values)
     {
         $options = array(
             1 => t('Low'),
             2 => t('Medium'),
             3 => t('High'),
-            4 => t('Emergency'),
+            4 => t('Critical'),
         );
         if (!isset($values['priority'])) {
             $values['priority'] = isset($project['priority_default']) ? $project['priority_default'] : 2;
         }
-        // clamp unknown values into list
         $p = (int) $values['priority'];
         if (!isset($options[$p])) {
             if ($p <= 0) {
@@ -199,5 +175,4 @@ class HierarchicalTaskHelper extends TaskHelper
         $html .= $this->helper->form->select('priority', $options, $values, array(), array('tabindex="9"'));
         return $html;
     }
-
 }

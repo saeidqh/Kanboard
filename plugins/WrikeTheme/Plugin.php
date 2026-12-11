@@ -51,14 +51,13 @@ class Plugin extends Base
             ['template' => 'plugins/WrikeTheme/Assets/js/prism.js']);
         $this->hook->on('template:layout:js',
             ['template' => 'plugins/WrikeTheme/Assets/js/wrike.js']);
-
+$this->hook->on('template:layout:css', array('template' => 'plugins/WrikeTheme/Assets/css/date-override.css'));
         // ------------------------------------------------------------------
         // Template overrides — layout, header, title
         // ------------------------------------------------------------------
         $this->template->setTemplateOverride('header/title', 'WrikeTheme:layout/header/title');
         $this->template->setTemplateOverride('header', 'WrikeTheme:header');
         $this->template->setTemplateOverride('layout', 'WrikeTheme:layout');
-
         // ------------------------------------------------------------------
         // Settings page — sidebar link + routes
         // ------------------------------------------------------------------

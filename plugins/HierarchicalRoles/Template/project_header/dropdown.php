@@ -51,13 +51,18 @@
         <?php endif ?>
 
         <?= $this->hook->render('template:project:dropdown', array('project' => $project)) ?>
+<?php
+$erCanAnalytics = false;
+try { $erCanAnalytics = $this->hierarchicalRoleHelper->canViewAnalytics($project['id']); } catch (Throwable $e) { try { $erCanAnalytics = $this->user->hasProjectAccess('AnalyticController', 'taskDistribution', $project['id']); } catch (Throwable $e2) { $erCanAnalytics = false; } }
+if ($erCanAnalytics): ?>
+    <li>
+        <?= $this->url->icon('line-chart', t('Analytics'), 'AnalyticController', 'taskDistribution', array('project_id' => $project['id'])) ?>
+    </li>
+    <li>
+        <?= $this->url->icon('pie-chart', t('Sunburst Chart'), 'SunburstController', 'show', array('plugin' => 'SunburstAnalytics', 'project_id' => $project['id'])) ?>
+    </li>
+<?php endif ?>
 
-        <?php if ($this->user->hasProjectAccess('AnalyticController', 'taskDistribution', $project['id'])
-            && $this->hierarchicalRoleHelper->canAccessModule($project['id'], 'analytics')): ?>
-            <li>
-                <?= $this->modal->large('line-chart', t('Analytics'), 'AnalyticController', 'taskDistribution', array('project_id' => $project['id'])) ?>
-            </li>
-        <?php endif ?>
 
         <?php if ($this->user->hasProjectAccess('ExportController', 'tasks', $project['id'])): ?>
             <li>

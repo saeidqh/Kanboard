@@ -1,8 +1,13 @@
 /**
- * HierarchicalRoles – CSP-safe (no inline handlers)
+ * HierarchicalRoles – Person-first cascade (Person → Role)
+ * Applies to: Task assign, Task forward, Request assign, Request forward
  */
 (function () {
   'use strict';
+
+  function fixUrl(url) {
+    return (url || '').replace(/&amp;/g, '&');
+  }
 
   function bindContextSelect(sel) {
     if (!sel || sel._hrCtxBound) return;
@@ -40,15 +45,200 @@
     }
   }
 
-  function loadTargetsForActing(actingKey, url, roleSel) {
-    if (!roleSel) return;
-    roleSel.innerHTML = '<option value="">Loading…</option>';
-    var userSel = document.getElementById('form-owner_id');
-    if (userSel) userSel.innerHTML = '<option value="0">— Select a role first —</option>';
-    var hidden = document.getElementById('hr-owner-role-id');
+  /* ---------- Person → Role cascade ---------- */
+
+  function parseTargets(el) {
+    if (!el) return [];
+    var raw = el.getAttribute('data-hr-targets');
+    if (!raw) return [];
+    try {
+      var data = JSON.parse(raw);
+      return Array.isArray(data) ? data : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function buildPersonMap(targets) {
+    var map = {}; // userId -> {id, name, roles: [target,...]}
+    var hasVacant = false;
+    (targets || []).forEach(function (t) {
+      var users = t.users || [];
+      if (!users.length || t.is_vacant) {
+        hasVacant = true;
+      }
+      users.forEach(function (u) {
+        var id = String(u.id);
+        if (!map[id]) map[id] = { id: u.id, name: u.name || ('#' + u.id), roles: [] };
+        map[id].roles.push(t);
+      });
+    });
+    return { people: map, hasVacant: hasVacant };
+  }
+
+  function fillPersonSelect(personSel, targets, selectedUserId) {
+    var built = buildPersonMap(targets);
+    var people = Object.keys(built.people).map(function (k) { return built.people[k]; });
+    people.sort(function (a, b) {
+      return (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
+    });
+    var html = '<option value="">— ' + (personSel.getAttribute('data-placeholder') || 'Select person') + ' —</option>';
+    people.forEach(function (p) {
+      var sel = selectedUserId && String(selectedUserId) === String(p.id) ? ' selected' : '';
+      html += '<option value="' + p.id + '"' + sel + '>' + escapeHtml(p.name) + '</option>';
+    });
+    if (built.hasVacant) {
+      html += '<option value="__vacant__">— ' + (personSel.getAttribute('data-vacant-label') || 'Vacant roles (no person)') + ' —</option>';
+    }
+    if (!people.length && !built.hasVacant) {
+      html += '<option value="" disabled>' + (personSel.getAttribute('data-empty') || 'No eligible people') + '</option>';
+    }
+    personSel.innerHTML = html;
+    personSel._hrPersonMap = built.people;
+    personSel._hrTargets = targets;
+  }
+
+  function fillRoleSelectForPerson(roleSel, personSel, hiddenRole, vacantHint, selectedRoleKey) {
+    var uid = personSel.value;
+    var targets = personSel._hrTargets || [];
+    var html = '<option value="">— ' + (roleSel.getAttribute('data-placeholder') || 'Select role') + ' —</option>';
+    var list = [];
+
+    if (uid === '__vacant__') {
+      list = targets.filter(function (t) { return t.is_vacant || !(t.users && t.users.length); });
+    } else if (uid) {
+      var map = personSel._hrPersonMap || {};
+      var p = map[String(uid)];
+      list = p ? (p.roles || []) : [];
+    }
+
+    list.forEach(function (t) {
+      var sel = selectedRoleKey && selectedRoleKey === String(t.key) ? ' selected' : '';
+      html += '<option value="' + escapeHtml(String(t.key)) + '" data-role-id="' + (t.role_id || '') +
+        '" data-project-id="' + (t.project_id || '') + '" data-vacant="' + (t.is_vacant ? '1' : '0') + '"' + sel + '>' +
+        escapeHtml(t.label || '') + '</option>';
+    });
+    if (uid && !list.length) {
+      html += '<option value="" disabled>No roles for this person</option>';
+    }
+    roleSel.innerHTML = html;
+
+    // Reset hidden role + hint
+    if (hiddenRole && !selectedRoleKey) hiddenRole.value = '';
+    if (vacantHint) vacantHint.style.display = 'none';
+
+    // Auto-select if only one role
+    if (list.length === 1) {
+      roleSel.selectedIndex = 1;
+      roleSel.dispatchEvent(new Event('change', { bubbles: true }));
+    } else if (selectedRoleKey) {
+      roleSel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+
+  function bindPersonFirstCascade(root) {
+    root = root || document;
+    var boxes = [];
+    if (root.querySelectorAll) {
+      root.querySelectorAll('[data-hr-person-first]').forEach(function (el) { boxes.push(el); });
+    }
+    boxes.forEach(function (box) {
+      if (box._hrPersonBound) return;
+      box._hrPersonBound = true;
+
+      var personSel = box.querySelector('select.hr-person-select');
+      var roleSel = box.querySelector('select.hr-role-select, select.hr-task-role-select');
+      var hiddenRole = box.querySelector('input.hr-owner-role-id, input[name="owner_role_id"]') ||
+        document.getElementById(box.getAttribute('data-hidden-role') || 'hr-owner-role-id');
+      var vacantHint = box.querySelector('.hr-vacant-hint');
+      if (!personSel || !roleSel) return;
+
+      var targets = parseTargets(box);
+      var preUser = personSel.getAttribute('data-selected') || personSel.value || '';
+      var preRole = roleSel.getAttribute('data-selected') || '';
+
+      fillPersonSelect(personSel, targets, preUser);
+
+      personSel.addEventListener('change', function () {
+        fillRoleSelectForPerson(roleSel, personSel, hiddenRole, vacantHint, '');
+        // Sync user field name (owner_id / assignee_id / to_user_id)
+        if (personSel.value === '__vacant__') {
+          // leave actual user select value 0 via hidden sync if needed
+          personSel.setAttribute('data-effective-user', '0');
+        } else {
+          personSel.setAttribute('data-effective-user', personSel.value || '0');
+        }
+        syncUserFields(box, personSel);
+      });
+
+      roleSel.addEventListener('change', function () {
+        var opt = roleSel.options[roleSel.selectedIndex];
+        var rid = opt ? opt.getAttribute('data-role-id') : '';
+        if (hiddenRole) hiddenRole.value = rid || '';
+        if (vacantHint) {
+          vacantHint.style.display = (opt && opt.getAttribute('data-vacant') === '1') ? 'block' : 'none';
+        }
+        // Also set owner_role_key if present as name on roleSel
+        syncUserFields(box, personSel);
+      });
+
+      if (preUser) {
+        personSel.value = preUser;
+        fillRoleSelectForPerson(roleSel, personSel, hiddenRole, vacantHint, preRole);
+        syncUserFields(box, personSel);
+      }
+    });
+  }
+
+  function syncUserFields(box, personSel) {
+    var effective = personSel.getAttribute('data-effective-user') || personSel.value || '0';
+    if (effective === '__vacant__') effective = '0';
+    // Common user field names inside same form/box
+    var form = box.closest('form') || box;
+    ['owner_id', 'assignee_id', 'to_user_id'].forEach(function (name) {
+      var el = form.querySelector('input[name="' + name + '"], select[name="' + name + '"]');
+      if (!el) return;
+      if (el.tagName === 'SELECT') {
+        // if it's the person select itself, skip
+        if (el === personSel) return;
+        // ensure option exists
+        var found = false;
+        for (var i = 0; i < el.options.length; i++) {
+          if (el.options[i].value === String(effective)) { found = true; break; }
+        }
+        if (!found && effective !== '0') {
+          var o = document.createElement('option');
+          o.value = effective;
+          o.textContent = effective;
+          el.appendChild(o);
+        }
+        el.value = effective;
+      } else {
+        el.value = effective;
+      }
+    });
+  }
+
+  /**
+   * When "Create as role" changes, reload targets via AJAX then rebuild person-first UI.
+   */
+  function loadTargetsForActing(actingKey, url, box) {
+    if (!box) return;
+    var personSel = box.querySelector('select.hr-person-select');
+    var roleSel = box.querySelector('select.hr-role-select, select.hr-task-role-select');
+    var hidden = box.querySelector('input.hr-owner-role-id, input[name="owner_role_id"]');
+    if (personSel) personSel.innerHTML = '<option value="">Loading…</option>';
+    if (roleSel) roleSel.innerHTML = '<option value="">— Select role —</option>';
     if (hidden) hidden.value = '';
+    url = fixUrl(url);
     if (!actingKey || !url) {
-      roleSel.innerHTML = '<option value="">— Select role —</option>';
+      if (personSel) personSel.innerHTML = '<option value="">— Select person —</option>';
       return;
     }
     var full = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'acting=' + encodeURIComponent(actingKey) + '&_=' + Date.now();
@@ -56,99 +246,90 @@
       .then(function (r) { return r.json(); })
       .then(function (data) {
         var targets = (data && data.targets) ? data.targets : [];
-        var html = '<option value="">— Select role —</option>';
-        for (var i = 0; i < targets.length; i++) {
-          var t = targets[i];
-          html += '<option value="' + (t.key || '') + '" data-role-id="' + (t.role_id || '') +
-            '" data-project-id="' + (t.project_id || '') + '" data-vacant="' + (t.is_vacant ? '1' : '0') + '">' +
-            (t.label || '') + '</option>';
-        }
-        if (!targets.length) html += '<option value="" disabled>No subordinate roles</option>';
-        roleSel.innerHTML = html;
+        // normalize users shape: [{id,name}] already from API after patch
+        targets = targets.map(function (t) {
+          var users = t.users || [];
+          // if users is object map, convert
+          if (!Array.isArray(users) && typeof users === 'object') {
+            users = Object.keys(users).map(function (id) {
+              return { id: parseInt(id, 10), name: users[id] };
+            });
+          }
+          return {
+            key: t.key,
+            label: t.label,
+            role_id: t.role_id,
+            project_id: t.project_id,
+            is_vacant: !!t.is_vacant,
+            users: users
+          };
+        });
+        box.setAttribute('data-hr-targets', JSON.stringify(targets));
+        box._hrPersonBound = false;
+        bindPersonFirstCascade(box.parentNode || document);
       })
       .catch(function () {
-        roleSel.innerHTML = '<option value="">— Error —</option>';
+        if (personSel) personSel.innerHTML = '<option value="">— Error —</option>';
       });
   }
 
   function bindActingAs(root) {
     root = root || document;
     var acting = document.getElementById('hr-acting-as') || (root.querySelector && root.querySelector('select.hr-acting-as'));
-    var roleSel = document.getElementById('hr-task-role-select');
-    if (!acting || !roleSel || acting._hrActingBound) return;
+    var box = root.querySelector('[data-hr-person-first="task"]') || document.querySelector('[data-hr-person-first="task"]');
+    if (!acting || !box || acting._hrActingBound) return;
     acting._hrActingBound = true;
-    var url = acting.getAttribute('data-assignable-url') || '';
+    var url = fixUrl(acting.getAttribute('data-assignable-url') || '');
     if (acting.tagName === 'SELECT') {
-      acting.addEventListener('change', function () { loadTargetsForActing(acting.value || '', url, roleSel); });
+      acting.addEventListener('change', function () { loadTargetsForActing(acting.value || '', url, box); });
     } else {
-      loadTargetsForActing(acting.value || '', url, roleSel);
+      loadTargetsForActing(acting.value || '', url, box);
     }
   }
 
-  function bindOneRoleCascade(roleSel) {
-    if (!roleSel || roleSel._hrCascadeBound) return;
-    roleSel._hrCascadeBound = true;
-    roleSel.addEventListener('change', function () {
-      var opt = roleSel.options[roleSel.selectedIndex];
-      var rid = opt ? opt.getAttribute('data-role-id') : '';
-      var root = roleSel.closest('form') || roleSel.closest('.req-form-modal') || document;
-      var hidden = root.querySelector('#hr-owner-role-id') || document.getElementById('hr-owner-role-id');
-      if (hidden) hidden.value = rid || '';
-      var vacantHint = root.querySelector('#hr-vacant-hint') || document.getElementById('hr-vacant-hint');
-      if (vacantHint) {
-        vacantHint.style.display = (opt && opt.getAttribute('data-vacant') === '1') ? 'block' : 'none';
-      }
-      var usersUrl = roleSel.getAttribute('data-users-url');
-      var userSelId = roleSel.getAttribute('data-user-select') || 'form-owner_id';
-      var userSel = document.getElementById(userSelId) || root.querySelector('#' + userSelId);
-      if (!usersUrl || !userSel) return;
-      userSel.innerHTML = '<option value="0">Loading…</option>';
-      if (!rid) {
-        userSel.innerHTML = '<option value="0">— Select a role first —</option>';
-        return;
-      }
-      var u = usersUrl + (usersUrl.indexOf('?') >= 0 ? '&' : '?') + 'role_id=' + encodeURIComponent(rid);
-      fetch(u, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-          var users = (data && data.users) ? data.users : [];
-          var html = '<option value="0">— Select person —</option>';
-          users.forEach(function (x) {
-            html += '<option value="' + x.id + '">' + (x.name || ('#' + x.id)) + '</option>';
-          });
-          if (!users.length) html = '<option value="0">— Vacant role —</option>';
-          userSel.innerHTML = html;
-        })
-        .catch(function () { userSel.innerHTML = '<option value="0">— Error —</option>'; });
-    });
-  }
 
-  function bindRoleCascade(root) {
+  // Ensure __vacant__ is never submitted as user id
+  function sanitizeVacantOnSubmit(root) {
     root = root || document;
-    var sels = [];
-    ['hr-task-role-select', 'hr-role-select'].forEach(function (id) {
-      var el = document.getElementById(id);
-      if (el) sels.push(el);
-    });
-    if (root.querySelectorAll) {
-      root.querySelectorAll('select.hr-role-select, select.hr-task-role-select').forEach(function (el) {
-        if (sels.indexOf(el) < 0) sels.push(el);
+    var forms = root.querySelectorAll ? root.querySelectorAll('form') : [];
+    forms.forEach(function (form) {
+      if (form._hrVacantSubmitBound) return;
+      form._hrVacantSubmitBound = true;
+      form.addEventListener('submit', function () {
+        form.querySelectorAll('select.hr-person-select').forEach(function (sel) {
+          if (sel.value === '__vacant__') {
+            sel.value = '0';
+            // ensure option 0 exists
+            var has0 = false;
+            for (var i = 0; i < sel.options.length; i++) {
+              if (sel.options[i].value === '0') { has0 = true; break; }
+            }
+            if (!has0) {
+              var o = document.createElement('option');
+              o.value = '0';
+              o.textContent = '—';
+              sel.appendChild(o);
+              sel.value = '0';
+            }
+          }
+        });
       });
-    }
-    sels.forEach(bindOneRoleCascade);
+    });
   }
 
   window.HR = window.HR || {};
   window.HR.initRoleUserCascade = function (root) {
-    bindRoleCascade(root || document);
+    bindPersonFirstCascade(root || document);
   };
+  window.HR.bindPersonFirstCascade = bindPersonFirstCascade;
 
   function boot() {
     placeForceSwitcher();
     bindContextSelect(document.getElementById('hr-context-select'));
     bindContextSelect(document.getElementById('hr-context-select-force'));
+    bindPersonFirstCascade(document);
     bindActingAs(document);
-    bindRoleCascade();
+    sanitizeVacantOnSubmit(document);
   }
 
   if (window.jQuery) {

@@ -447,12 +447,19 @@ class HierarchicalRoleController extends BaseController
             try {
                 $raw = $helper->getAssignableRoleTargetsForContext($userId, $acting);
                 foreach ($raw as $key => $t) {
+                    $users = array();
+                    if (!empty($t['users']) && is_array($t['users'])) {
+                        foreach ($t['users'] as $uid => $uname) {
+                            $users[] = array('id' => (int) $uid, 'name' => $uname);
+                        }
+                    }
                     $targets[] = array(
                         'key' => (string) $key,
                         'label' => $t['label'],
                         'role_id' => (int) $t['role_id'],
                         'project_id' => (int) $t['project_id'],
                         'is_vacant' => !empty($t['is_vacant']) ? 1 : 0,
+                        'users' => $users,
                     );
                     $labels[] = $t['label'];
                 }

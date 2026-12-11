@@ -24,12 +24,46 @@ class RequestController extends BaseController
         $inbox = $this->requestModel->enrichList($this->requestModel->getInboxForContext($userId, $ctx));
         $sent = $this->requestModel->enrichList($this->requestModel->getSentForContext($userId, $ctx));
 
+        $filtersInbox = array(
+            'q' => $this->request->getStringParam('iq', ''),
+            'type' => $this->request->getStringParam('itype', ''),
+            'status' => $this->request->getStringParam('istatus', ''),
+            'priority' => $this->request->getStringParam('ipriority', ''),
+        );
+        $filtersSent = array(
+            'q' => $this->request->getStringParam('sq', ''),
+            'type' => $this->request->getStringParam('stype', ''),
+            'status' => $this->request->getStringParam('sstatus', ''),
+            'priority' => $this->request->getStringParam('spriority', ''),
+        );
+
+        $inbox = $this->requestModel->filterRequests($inbox, $filtersInbox);
+        $sent = $this->requestModel->filterRequests($sent, $filtersSent);
+
+        // Mark which sent items were forwarded by me
+        foreach ($sent as &$row) {
+            $row['i_forwarded'] = $this->requestModel->userHasForwarded($row['id'], $userId);
+            $row['i_created'] = ((int) $row['requester_id'] === (int) $userId);
+        }
+        unset($row);
+
+        $types = array();
+        try {
+            $types = $this->requestTypeModel->getActiveTypes();
+        } catch (\Exception $e) {
+        }
+
         $this->response->html($this->helper->layout->app('RequestPlugin:request/list', array(
             'title' => t('Requests'),
             'tab' => 'inbox',
             'inbox' => $inbox,
             'sent' => $sent,
             'requests' => $inbox,
+            'types' => $types,
+            'statuses' => \Kanboard\Plugin\RequestPlugin\Model\RequestModel::getStatuses(),
+            'priorities' => \Kanboard\Plugin\RequestPlugin\Model\RequestModel::getPriorities(),
+            'filters_inbox' => $filtersInbox,
+            'filters_sent' => $filtersSent,
         )));
     }
 
@@ -124,6 +158,7 @@ class RequestController extends BaseController
         $projects = $this->getProjectsForCurrentUser();
         // Virtual users always get full role list across projects
         $roleTargets = $this->loadRequestableRoles(null);
+        $roleTargets = $this->appendDccTargetForDocument($roleTargets, (int) $this->userSession->getId(), $typeCode);
 
         $values = array();
         if ($sourceTaskId) {
@@ -204,7 +239,7 @@ public function save()
         // Org hierarchy validation (reverse of Forward)
         if (!empty($values['project_id']) && ($assigneeId > 0 || $ownerRoleId > 0)) {
             $projectId = (int) $values['project_id'];
-            $ok = $this->assertRequestableTarget($userId, $projectId, $ownerRoleId, $assigneeId);
+            $ok = $this->assertRequestableTarget($userId, $projectId, $ownerRoleId, $assigneeId, $typeCode);
             if (!$ok) {
                 $errors['assignee_id'] = array(t('Selected role/person is not allowed by organizational structure'));
             }
@@ -220,7 +255,7 @@ public function save()
                 'priorities' => RequestModel::getPriorities(),
                 'values' => $values,
                 'errors' => $errors,
-                'role_targets' => $this->loadRequestableRoles($pid),
+                'role_targets' => $this->appendDccTargetForDocument($this->loadRequestableRoles($pid), (int)$userId, $typeCode),
                 'source_task_id' => !empty($values['source_task_id']) ? (int) $values['source_task_id'] : 0,
                 'fixed_project_id' => $pid ?: 0,
             );
@@ -351,6 +386,8 @@ public function save()
             if (empty($forwardTargets) && !empty($rq['project_id'])) {
                 $forwardTargets = $this->loadRequestableRoles((int) $rq['project_id']);
             }
+            $rtype = !empty($rq['request_type']) ? $rq['request_type'] : 'other';
+            $forwardTargets = $this->appendDccTargetForDocument($forwardTargets, (int) $userId, $rtype);
         } catch (\Exception $e) {
             $forwardTargets = array();
         }
@@ -735,13 +772,16 @@ public function save()
     /**
      * True if owner_role_id / assignee is allowed for this requester under reverse org rules
      */
-    protected function assertRequestableTarget($userId, $projectId, $ownerRoleId, $assigneeId)
+    protected function assertRequestableTarget($userId, $projectId, $ownerRoleId, $assigneeId, $requestType = null)
     {
         try {
             $h = new \Kanboard\Plugin\HierarchicalRoles\Helper\HierarchicalRoleHelper($this->container);
             $targets = $h->getRequestableRoleTargets((int) $userId, (int) $projectId);
             if (empty($targets)) {
                 $targets = $h->getRequestableRoleTargets((int) $userId, null);
+            }
+            if ($requestType) {
+                $targets = $this->appendDccTargetForDocument($targets, (int) $userId, $requestType);
             }
             if ($ownerRoleId > 0) {
                 foreach ($targets as $t) {
@@ -754,7 +794,6 @@ public function save()
                 }
                 return false;
             }
-            // No role id: allow if assignee appears in any requestable role
             foreach ($targets as $t) {
                 if (!empty($t['users']) && isset($t['users'][$assigneeId])) {
                     return true;
@@ -762,8 +801,117 @@ public function save()
             }
             return false;
         } catch (\Exception $e) {
-            return true; // soft fail if HR plugin missing
+            return true;
         }
+    }
+
+    /**
+     * Organizational level of the user (hierarchical role level). 0 if unknown.
+     */
+    protected function getUserOrgLevel($userId, $projectId = null)
+    {
+        $userId = (int) $userId;
+        try {
+            $roleUserModel = new \Kanboard\Plugin\HierarchicalRoles\Model\HierarchicalRoleUserModel($this->container);
+            $roleModel = new \Kanboard\Plugin\HierarchicalRoles\Model\HierarchicalRoleModel($this->container);
+            $roleId = 0;
+            if ($projectId) {
+                $roleId = (int) $roleUserModel->getRoleIdForUser((int) $projectId, $userId);
+            }
+            if ($roleId <= 0) {
+                // any project assignment
+                $all = method_exists($roleUserModel, 'getAllRolesForUser')
+                    ? $roleUserModel->getAllRolesForUser($userId)
+                    : array();
+                if (!empty($all)) {
+                    $roleId = (int) $all[0]['role_id'];
+                }
+            }
+            if ($roleId <= 0) {
+                return 0;
+            }
+            $role = $roleModel->getById($roleId);
+            return $role ? (int) $role['level'] : 0;
+        } catch (\Exception $e) {
+            return 0;
+        }
+    }
+
+    /**
+     * Document Request rule:
+     * If sender/forwarder has org level 2 or 3, also allow target role DCC (role_id = 164)
+     * in addition to normal upward hierarchy targets.
+     */
+    const DCC_ROLE_ID = 164;
+
+    protected function appendDccTargetForDocument(array $targets, $userId, $typeCode)
+    {
+        if ((string) $typeCode !== 'document') {
+            return $targets;
+        }
+
+        $level = $this->getUserOrgLevel($userId);
+        if ($level !== 2 && $level !== 3) {
+            return $targets;
+        }
+
+        // Already present?
+        foreach ($targets as $t) {
+            if ((int) ($t['role_id'] ?? 0) === self::DCC_ROLE_ID) {
+                return $targets;
+            }
+        }
+
+        try {
+            $roleModel = new \Kanboard\Plugin\HierarchicalRoles\Model\HierarchicalRoleModel($this->container);
+            $roleUserModel = new \Kanboard\Plugin\HierarchicalRoles\Model\HierarchicalRoleUserModel($this->container);
+            $role = $roleModel->getById(self::DCC_ROLE_ID);
+            if (!$role) {
+                return $targets;
+            }
+            $projectId = (int) ($role['project_id'] ?? 0);
+            $users = array();
+            if (method_exists($roleUserModel, 'getUsersByRoleIds')) {
+                $userIds = $roleUserModel->getUsersByRoleIds(array(self::DCC_ROLE_ID));
+                foreach ($userIds as $uid) {
+                    $u = $this->userModel->getById((int) $uid);
+                    if ($u && !empty($u['is_active'])) {
+                        $users[(int) $u['id']] = !empty($u['name']) ? $u['name'] : $u['username'];
+                    }
+                }
+            } else {
+                // fallback: assignments table
+                $rows = $this->db->table('plugin_hierarchical_role_users')
+                    ->eq('role_id', self::DCC_ROLE_ID)
+                    ->findAll();
+                foreach ($rows as $row) {
+                    $u = $this->userModel->getById((int) $row['user_id']);
+                    if ($u && !empty($u['is_active'])) {
+                        $users[(int) $u['id']] = !empty($u['name']) ? $u['name'] : $u['username'];
+                    }
+                }
+            }
+
+            $projectName = '';
+            if ($projectId > 0) {
+                $pr = $this->projectModel->getById($projectId);
+                $projectName = $pr ? $pr['name'] : ('#' . $projectId);
+            }
+
+            $key = 'dcc-' . self::DCC_ROLE_ID;
+            $targets[$key] = array(
+                'role_id' => self::DCC_ROLE_ID,
+                'project_id' => $projectId,
+                'title' => $role['title'],
+                'label' => ($projectName ? $projectName . ' · ' : '') . $role['title'] . ' (DCC)',
+                'is_vacant' => empty($users),
+                'users' => $users,
+                'level' => isset($role['level']) ? (int) $role['level'] : 0,
+            );
+        } catch (\Exception $e) {
+        }
+
+        return $targets;
     }
 
 }

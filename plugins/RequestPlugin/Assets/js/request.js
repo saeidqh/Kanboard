@@ -95,85 +95,17 @@
     if (barEl) barEl.style.width = Math.min(100, total) + '%';
   }
 
-  /* ---------- Role → owner_role_id + HR cascade ---------- */
-  
+  /* ---------- Person → Role (delegates to HierarchicalRoles role_context.js) ---------- */
+
   function bindForwardRoleSelect(root) {
-    root = root || document;
-    var roleSel = qs('#hr-role-select-fwd', root) || qs('.req-forward-role', root);
-    var roleId = qs('#hr-owner-role-id-fwd', root);
-    var userSel = qs('#form-assignee_id-fwd', root) || qs('.req-forward-user', root);
-    if (!roleSel || roleSel._reqFwdBound) return;
-    roleSel._reqFwdBound = true;
-    roleSel.addEventListener('change', function () {
-      var o = roleSel.options[roleSel.selectedIndex];
-      var rid = o && o.getAttribute('data-role-id') ? o.getAttribute('data-role-id') : '';
-      if (roleId) roleId.value = rid || '';
-      if (!userSel) return;
-      if (!rid) { userSel.innerHTML = '<option value="0">— Select a role first —</option>'; return; }
-      var usersUrl = roleSel.getAttribute('data-users-url');
-      if (!usersUrl) return;
-      userSel.innerHTML = '<option value="0">Loading…</option>';
-      var u = usersUrl + (usersUrl.indexOf('?') >= 0 ? '&' : '?') + 'role_id=' + encodeURIComponent(rid);
-      fetch(u, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-          var users = (data && data.users) ? data.users : [];
-          var html = '<option value="0">— Select person —</option>';
-          users.forEach(function (x) { html += '<option value="' + x.id + '">' + (x.name || ('#' + x.id)) + '</option>'; });
-          if (!users.length) html = '<option value="0">— Vacant role —</option>';
-          userSel.innerHTML = html;
-        })
-        .catch(function () { userSel.innerHTML = '<option value="0">— Error —</option>'; });
-    });
+    if (window.HR && window.HR.bindPersonFirstCascade) {
+      try { window.HR.bindPersonFirstCascade(root || document); } catch (e) {}
+    }
   }
 
   function bindRoleSelect(root) {
-    root = root || document;
-    var roleSel = qs('#hr-role-select', root) || qs('select.hr-role-select', root);
-    var roleId = qs('#hr-owner-role-id', root);
-    var vacantHint = qs('#hr-vacant-hint', root);
-    var userSel = qs('#form-assignee_id', root) || qs('.hr-user-select', root);
-    if (!roleSel || roleSel._reqBound) return;
-    roleSel._reqBound = true;
-
-    function loadUsers() {
-      var o = roleSel.options[roleSel.selectedIndex];
-      var rid = o && o.getAttribute('data-role-id') ? o.getAttribute('data-role-id') : '';
-      if (roleId) roleId.value = rid || '';
-      if (vacantHint) {
-        vacantHint.style.display = o && o.getAttribute('data-vacant') === '1' ? 'block' : 'none';
-      }
-      if (!userSel) return;
-      if (!rid) {
-        userSel.innerHTML = '<option value="0">— Select a role first —</option>';
-        return;
-      }
-      var usersUrl = roleSel.getAttribute('data-users-url');
-      if (!usersUrl) {
-        userSel.innerHTML = '<option value="0">— No users URL —</option>';
-        return;
-      }
-      userSel.innerHTML = '<option value="0">Loading…</option>';
-      var u = usersUrl + (usersUrl.indexOf('?') >= 0 ? '&' : '?') + 'role_id=' + encodeURIComponent(rid);
-      fetch(u, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-          var users = (data && data.users) ? data.users : [];
-          var html = '<option value="0">— Select person —</option>';
-          users.forEach(function (x) {
-            html += '<option value="' + x.id + '">' + (x.name || ('#' + x.id)) + '</option>';
-          });
-          if (!users.length) html = '<option value="0">— Vacant role —</option>';
-          userSel.innerHTML = html;
-        })
-        .catch(function () {
-          userSel.innerHTML = '<option value="0">— Error loading users —</option>';
-        });
-    }
-
-    roleSel.addEventListener('change', loadUsers);
-    if (window.HR && window.HR.initRoleUserCascade) {
-      try { window.HR.initRoleUserCascade(root); } catch (e) {}
+    if (window.HR && window.HR.bindPersonFirstCascade) {
+      try { window.HR.bindPersonFirstCascade(root || document); } catch (e) {}
     }
   }
 

@@ -50,18 +50,125 @@ class HierarchicalRoleHelper extends Base
         return $roleAccessModel->hasAccess($roleId, (int) $module['id'], $projectId);
     }
 
-    public function seesFullProjectAnalytics($projectId)
+    /**
+     * Can open Analytics / Sunburst charts for a project?
+     *
+     * TRUE when ANY of these hold (OR logic — not AND):
+     *  1) System admin
+     *  2) Core Kanboard project access to AnalyticController (usually project-manager)
+     *  3) Hierarchical role has module "analytics" in plugin_role_access
+     *  4) Hierarchical role has an analytics.* action permission granted
+     */
+    /**
+     * Sunburst / Analytics access is OPEN for any active project member (or admin).
+     * Data scope is still limited by getAnalyticsVisibleUserIds() (org depth / virtual).
+     * Never throws — task/board pages must not break if a permission API is missing.
+     */
+    public function canViewAnalytics($projectId)
     {
-        return $this->userSession->isAdmin();
+        try {
+            if ($this->userSession->isAdmin()) {
+                return true;
+            }
+
+            $projectId = (int) $projectId;
+            $userId = (int) $this->userSession->getId();
+            if ($projectId <= 0 || $userId <= 0) {
+                return false;
+            }
+
+            // Any project membership (compatible with multiple Kanboard versions)
+            try {
+                $ppm = $this->projectPermissionModel;
+                if (method_exists($ppm, 'isUserAllowed') && $ppm->isUserAllowed($projectId, $userId)) {
+                    return true;
+                }
+                if (method_exists($ppm, 'isMember') && $ppm->isMember($projectId, $userId)) {
+                    return true;
+                }
+                if (method_exists($ppm, 'isAssignable') && $ppm->isAssignable($projectId, $userId)) {
+                    return true;
+                }
+            } catch (\Throwable $e) {
+            }
+
+            // Fallback: hierarchical role assignment in this project
+            try {
+                $roleUserModel = new HierarchicalRoleUserModel($this->container);
+                if ((int) $roleUserModel->getRoleIdForUser($projectId, $userId) > 0) {
+                    return true;
+                }
+            } catch (\Throwable $e) {
+            }
+
+            // Legacy module grant
+            try {
+                if ($this->canAccessModule($projectId, AccessModuleModel::SLUG_ANALYTICS)) {
+                    return true;
+                }
+            } catch (\Throwable $e) {
+            }
+
+            return false;
+        } catch (\Throwable $e) {
+            return false;
+        }
     }
 
+    /**
+     * Full project analytics/report data when:
+     * - system admin
+     * - OR hierarchical role with is_virtual = 1
+     */
+    public function seesFullProjectAnalytics($projectId)
+    {
+        if ($this->userSession->isAdmin()) {
+            return true;
+        }
+        $projectId = (int) $projectId;
+        $userId = (int) $this->userSession->getId();
+        if ($userId <= 0) {
+            return false;
+        }
+        return $this->isVirtualUser($projectId, $userId);
+    }
+
+    /**
+     * User IDs visible in analytics / executive reports for current session.
+     * null = unrestricted (whole project)
+     * array = self + all users under descendant roles (deep org tree)
+     */
     public function getAnalyticsVisibleUserIds($projectId)
     {
         if ($this->seesFullProjectAnalytics($projectId)) {
-            return null;
+            return null; // full project
         }
+
         $userId = (int) $this->userSession->getId();
-        return $userId > 0 ? array($userId) : array();
+        $projectId = (int) $projectId;
+        if ($userId <= 0) {
+            return array();
+        }
+
+        try {
+            $roleUserModel = new HierarchicalRoleUserModel($this->container);
+            $roleModel = new HierarchicalRoleModel($this->container);
+
+            $myRoleId = (int) $roleUserModel->getRoleIdForUser($projectId, $userId);
+            if ($myRoleId <= 0) {
+                // No hierarchical role in this project → only self
+                return array($userId);
+            }
+
+            $descendantRoleIds = $roleModel->getDescendantIds($myRoleId);
+            $allowedRoleIds = array_merge(array($myRoleId), $descendantRoleIds);
+            $userIds = $roleUserModel->getUsersByRoleIds($allowedRoleIds);
+            $userIds[] = $userId;
+            $userIds = array_values(array_unique(array_map('intval', $userIds)));
+            return $userIds;
+        } catch (\Exception $e) {
+            return array($userId);
+        }
     }
 
     public function filterTasksByAnalyticsScope($projectId, array $tasks)
@@ -555,7 +662,7 @@ class HierarchicalRoleHelper extends Base
             $myRoleId = (int) $ctx['role_id'];
             $projectId = (int) $ctx['project_id'];
 
-            // Walk UP parent chain
+            // Walk UP parent chain (unchanged BOTTOM-UP vacant climb)
             $role = $roleModel->getById($myRoleId);
             $parentId = $role && !empty($role['parent_id']) ? (int) $role['parent_id'] : 0;
             $guard = 0;
@@ -568,6 +675,24 @@ class HierarchicalRoleHelper extends Base
                 }
                 $parent = $roleModel->getById($parentId);
                 $parentId = $parent && !empty($parent['parent_id']) ? (int) $parent['parent_id'] : 0;
+            }
+
+            // Level 1 and Level 2 managers: also include same-level peer roles
+            // (same project; for level>1 same parent). Exclude self.
+            if ($role) {
+                $myLevel = (int) $role['level'];
+                if ($myLevel === 1 || $myLevel === 2) {
+                    $q = $this->db->table(HierarchicalRoleModel::TABLE)
+                        ->eq('project_id', $projectId)
+                        ->eq('level', $myLevel)
+                        ->neq('id', $myRoleId);
+                    if ($myLevel > 1 && !empty($role['parent_id'])) {
+                        $q->eq('parent_id', (int) $role['parent_id']);
+                    }
+                    foreach ($q->findAllByColumn('id') as $peerId) {
+                        $allowedRoleIds[] = (int) $peerId;
+                    }
+                }
             }
         }
 
@@ -583,25 +708,24 @@ class HierarchicalRoleHelper extends Base
      */
 
     /**
-     * Walk org tree from $rootRoleId:
-     * - include every direct child
-     * - if child is vacant, recurse into that child
-     * - if child has people, stop (do not include deeper roles under it)
+     * Full-depth downward walk from $rootRoleId for Task Assign / Task Forward:
+     * - include EVERY descendant role at every level (direct + indirect)
+     * - whether the intermediate role is vacant or has people does NOT matter
+     * - example: A→B,C ; B→D,E ; E→R,T  ⇒ A sees B,C,D,E,R,T
      *
      * @return int[] role ids
      */
 
     /**
-     * Core org-structure visibility for ONE acting role (used everywhere):
-     *  1) is_virtual=1 → ALL roles in ALL projects (task assign/forward unrestricted)
-     *  2) else → vacant-walk downward from this role only
-     *     - include each direct child
-     *     - if child vacant → also include its subtree the same way
-     *     - if child has people → include child, do NOT go deeper
+     * Core org-structure visibility for ONE acting role (Task Assign + Task Forward):
+     *  1) is_virtual=1 → ALL roles in ALL projects (unrestricted)
+     *  2) else → FULL subtree downward from this role (all levels, all descendants)
      *  3) if is_canonical=1 → also include roles with related_role_id = this role
-     *     (+ vacant-walk under each related), and plugin_role_mappings
+     *     (+ full subtree under each related), and plugin_role_mappings
      *
+     * Request create/forward still uses getRequestableRoleTargets (BOTTOM-UP) – unchanged.
      * Never merges other posts the user holds – only THIS roleId.
+     * Admin / Virtual still see everyone via callers.
      *
      * @return int[] role ids
      */
@@ -620,7 +744,6 @@ class HierarchicalRoleHelper extends Base
         }
 
         $allowed = array();
-        $projectId = (int) $roleRow['project_id'];
 
         // 1) Virtual: unrestricted – ALL roles in ALL projects
         if (!empty($roleRow['is_virtual'])) {
@@ -635,13 +758,13 @@ class HierarchicalRoleHelper extends Base
             return array_values(array_unique($allowed));
         }
 
-        // 2) Vacant-walk under this role only
+        // 2) Full-depth subtree under this role (all descendants, every level)
         $allowed = array_merge(
             $allowed,
-            $this->collectAssignableThroughVacant($roleId, $roleModel, $roleUserModel)
+            $this->collectAllDescendants($roleId, $roleModel)
         );
 
-        // 3) Canonical / Holding → related roles in other projects
+        // 3) Canonical / Holding → related roles in other projects + their full subtrees
         if (!empty($roleRow['is_canonical'])) {
             $related = $this->db->table(HierarchicalRoleModel::TABLE)
                 ->eq('related_role_id', $roleId)
@@ -651,7 +774,7 @@ class HierarchicalRoleHelper extends Base
                 $allowed[] = $rid;
                 $allowed = array_merge(
                     $allowed,
-                    $this->collectAssignableThroughVacant($rid, $roleModel, $roleUserModel)
+                    $this->collectAllDescendants($rid, $roleModel)
                 );
             }
 
@@ -668,7 +791,7 @@ class HierarchicalRoleHelper extends Base
                         $allowed[] = $rid;
                         $allowed = array_merge(
                             $allowed,
-                            $this->collectAssignableThroughVacant($rid, $roleModel, $roleUserModel)
+                            $this->collectAllDescendants($rid, $roleModel)
                         );
                     }
                 }
@@ -685,29 +808,22 @@ class HierarchicalRoleHelper extends Base
         return $allowed;
     }
 
+    /**
+     * All descendant role ids under $rootRoleId at every depth (full tree).
+     * Used by Task Assign and Task Forward only.
+     */
+    protected function collectAllDescendants($rootRoleId, HierarchicalRoleModel $roleModel)
+    {
+        return array_map('intval', $roleModel->getDescendantIds((int) $rootRoleId));
+    }
+
+    /**
+     * @deprecated Kept for compatibility. Now delegates to full-depth collectAllDescendants.
+     * Previous behavior stopped at the first occupied child (vacant-walk only).
+     */
     protected function collectAssignableThroughVacant($rootRoleId, HierarchicalRoleModel $roleModel, HierarchicalRoleUserModel $roleUserModel)
     {
-        $result = array();
-        $childIds = $this->db->table(HierarchicalRoleModel::TABLE)
-            ->eq('parent_id', (int) $rootRoleId)
-            ->findAllByColumn('id');
-
-        foreach ($childIds as $childId) {
-            $childId = (int) $childId;
-            $result[] = $childId;
-
-            $users = $roleUserModel->getUsersByRole($childId);
-            if (empty($users)) {
-                // Vacant: keep walking down
-                $result = array_merge(
-                    $result,
-                    $this->collectAssignableThroughVacant($childId, $roleModel, $roleUserModel)
-                );
-            }
-            // Has people: stop – do not open deeper levels under this role
-        }
-
-        return $result;
+        return $this->collectAllDescendants($rootRoleId, $roleModel);
     }
 
     protected function formatRoleTargets(array $roleIds)
@@ -729,10 +845,9 @@ class HierarchicalRoleHelper extends Base
             $users = $this->formatUserList(array_map('intval', $userIds));
             $isVacant = empty($users);
 
-            // Label = Project · Role only (NO person names here)
-            // Person names appear only in the Assignee dropdown after role selection
+            // Label = Role title only (no project name) — person names stay in Assignee dropdown
             $key = $projectId . ':' . $roleId;
-            $label = $projectName . ' · ' . $role['title'];
+            $label = $role['title'];
             if ($isVacant) {
                 $label .= ' ' . t('(vacant)');
             }
@@ -797,7 +912,8 @@ class HierarchicalRoleHelper extends Base
         $out = array();
         foreach ($contexts as $ctx) {
             $key = (int)$ctx['project_id'] . ':' . (int)$ctx['role_id'];
-            $out[$key] = $ctx['label'];
+            // Task form "Create as role": show ROLE TITLE only (no project name prefix)
+            $out[$key] = $ctx['title'];
         }
         return $out;
     }

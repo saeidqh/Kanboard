@@ -1,0 +1,35 @@
+.th-task-block { margin: 12px 0 16px; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; }
+.th-hold-list { display: flex; flex-direction: column; gap: 8px; }
+.th-hold-item { padding: 8px 10px; border-radius: 8px; background: #fff; border: 1px solid #e5e7eb; }
+.th-hold-item.th-active { border-color: #f59e0b; background: #fffbeb; }
+.th-meta { display: block; font-size: 12px; color: #64748b; margin-top: 4px; }
+.th-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.th-badge-active { background: #fef3c7; color: #92400e; }
+.th-badge-released { background: #e2e8f0; color: #475569; }
+
+.th-form-wrap { max-width: 560px; }
+.th-hint { color: #64748b; margin-bottom: 14px; }
+.th-field { margin-bottom: 14px; }
+.th-field label { display: block; font-weight: 600; margin-bottom: 6px; }
+.th-input, .th-textarea {
+  width: 100%; box-sizing: border-box; padding: 8px 12px;
+  border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px;
+}
+.th-textarea { resize: vertical; min-height: 100px; }
+.th-error { color: #dc2626; font-size: 12px; margin-top: 4px; }
+.th-actions { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
+.th-btn-cancel { background: #f1f5f9 !important; color: #334155 !important; }
+
+.th-filters { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-bottom: 16px; }
+.th-filters-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.th-show-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px 18px; max-width: 640px; }
+.th-desc { white-space: pre-wrap; background: #f8fafc; padding: 10px; border-radius: 8px; }
+
+/* Pending banner */
+#th-pending-banner {
+  position: fixed; right: 16px; bottom: 16px; z-index: 9999;
+  max-width: 360px; background: #fff7ed; border: 1px solid #fdba74;
+  border-radius: 12px; padding: 14px 16px; box-shadow: 0 8px 24px rgba(0,0,0,.12);
+}
+#th-pending-banner h4 { margin: 0 0 8px; font-size: 14px; }
+#th-pending-banner a { font-weight: 600; }

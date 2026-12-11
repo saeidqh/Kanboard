@@ -1,12 +1,13 @@
 <?php
-$canAnalytics = $this->hierarchicalRoleHelper->canAccessModule($project['id'], 'analytics');
+// Access: core Project Manager OR hierarchical analytics module/permission (OR, not AND)
+$canAnalytics = $this->hierarchicalRoleHelper->canViewAnalytics($project['id']);
 if (!$canAnalytics):
 ?>
 <div class="page-header">
     <h2><?= t('Access denied') ?></h2>
 </div>
 <p class="alert alert-error">
-    <?= t('You do not have access to Analytics. Ask a project manager to grant the "Analytics / Charts" module to your role.') ?>
+    <?= t('You do not have access to Analytics. You need either core Project Manager role, or the "Analytics / Charts" module (or an analytics action permission) granted to your hierarchical role.') ?>
 </p>
 <?php else: ?>
 

@@ -1,0 +1,28 @@
+/* Date colors — white normal / red overdue
+ * Place this file after wrike.css or paste into Custom Stylesheet
+ */
+.task-date {
+  font-weight: 600 !important;
+  color: #ffffff !important;
+}
+span.task-date-today {
+  opacity: 1.0 !important;
+  color: #e0f2fe !important;
+  font-weight: 700 !important;
+}
+span.task-date-overdue {
+  opacity: 1.0 !important;
+  color: #ef4444 !important;
+  font-weight: 700 !important;
+}
+
+/* Night mode */
+body.night-mode .task-date {
+  color: #ffffff !important;
+}
+body.night-mode span.task-date-today {
+  color: #e0f2fe !important;
+}
+body.night-mode span.task-date-overdue {
+  color: #f87171 !important;
+}
