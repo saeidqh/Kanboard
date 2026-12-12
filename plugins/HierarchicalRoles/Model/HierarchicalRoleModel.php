@@ -71,8 +71,11 @@ class HierarchicalRoleModel extends Base
         $isCanonical = !empty($values['is_canonical']) ? 1 : 0;
         $relatedRoleId = !empty($values['related_role_id']) ? (int) $values['related_role_id'] : null;
 
+        $departmentId = !empty($values['department_id']) ? (int) $values['department_id'] : null;
+
         return $this->db->table(self::TABLE)->persist(array(
             'project_id'      => (int) $values['project_id'],
+            'department_id'   => $departmentId,
             'title'           => trim($values['title']),
             'parent_id'       => $parentId,
             'level'           => $level,
@@ -109,6 +112,8 @@ class HierarchicalRoleModel extends Base
         $isCanonical = !empty($values['is_canonical']) ? 1 : 0;
         $relatedRoleId = !empty($values['related_role_id']) ? (int) $values['related_role_id'] : null;
 
+        $departmentId = !empty($values['department_id']) ? (int) $values['department_id'] : null;
+
         $result = $this->db->table(self::TABLE)->eq('id', $id)->update(array(
             'title'       => trim($values['title']),
             'parent_id'   => $parentId,
@@ -119,6 +124,7 @@ class HierarchicalRoleModel extends Base
             'can_forward'     => $canForward,
             'is_canonical'    => $isCanonical,
             'related_role_id' => $relatedRoleId,
+            'department_id'   => $departmentId,
             'updated_at'  => time(),
         ));
 

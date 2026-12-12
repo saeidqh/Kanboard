@@ -5,9 +5,11 @@ $filters = isset($filters) ? $filters : array(
     'to_date' => '',
     'category_id' => 0,
     'owner_id' => 0,
+    'department_id' => 0,
 );
 $projects = isset($projects) ? $projects : array();
 $categories = isset($categories) ? $categories : array();
+$departments = isset($departments) ? $departments : array();
 $people = isset($people) ? $people : array();
 $action = isset($filter_action) ? $filter_action : 'lifecycle';
 ?>
@@ -27,8 +29,20 @@ $action = isset($filter_action) ? $filter_action : 'lifecycle';
         </div>
         <div class="er-field">
             <label><?= t('Department') ?></label>
-            <select name="category_id">
+            <select name="department_id">
                 <option value="0"><?= t('All departments') ?></option>
+                <option value="-1" <?= (isset($filters['department_id']) && (int)$filters['department_id'] === -1) ? 'selected' : '' ?>><?= t('No department') ?></option>
+                <?php foreach ($departments as $d): ?>
+                    <option value="<?= (int)$d['id'] ?>" <?= (isset($filters['department_id']) && (int)$filters['department_id'] === (int)$d['id']) ? 'selected' : '' ?>>
+                        <?= $this->text->e($d['name']) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <div class="er-field">
+            <label><?= t('Category') ?></label>
+            <select name="category_id">
+                <option value="0"><?= t('All categories') ?></option>
                 <option value="-1" <?= ((int)$filters['category_id'] === -1) ? 'selected' : '' ?>><?= t('Uncategorized') ?></option>
                 <?php foreach ($categories as $c): ?>
                     <option value="<?= (int)$c['id'] ?>" <?= ((int)$filters['category_id'] === (int)$c['id']) ? 'selected' : '' ?>>
@@ -49,11 +63,11 @@ $action = isset($filter_action) ? $filter_action : 'lifecycle';
             </select>
         </div>
         <div class="er-field">
-            <label><?= t('From date') ?> (<?= t('Jalali picker') ?>)</label>
+            <label><?= t('From date') ?></label>
             <input type="text" name="from_date" class="form-date" value="<?= $this->text->e($filters['from_date']) ?>" placeholder="YYYY/MM/DD" autocomplete="off">
         </div>
         <div class="er-field">
-            <label><?= t('To date') ?> (<?= t('Jalali picker') ?>)</label>
+            <label><?= t('To date') ?></label>
             <input type="text" name="to_date" class="form-date" value="<?= $this->text->e($filters['to_date']) ?>" placeholder="YYYY/MM/DD" autocomplete="off">
         </div>
         <div class="er-field er-field-actions">

@@ -27,11 +27,15 @@ class ReportController extends BaseController
 
         $categoryId = (int) $this->request->getStringParam('category_id', 0);
         $ownerId = (int) $this->request->getStringParam('owner_id', 0);
+        $departmentId = (int) $this->request->getStringParam('department_id', 0);
         if (isset($values['category_id'])) {
             $categoryId = (int) $values['category_id'];
         }
         if (isset($values['owner_id'])) {
             $ownerId = (int) $values['owner_id'];
+        }
+        if (isset($values['department_id'])) {
+            $departmentId = (int) $values['department_id'];
         }
 
         $fromTs = $this->reportModel->parseDateParam($from, false);
@@ -45,6 +49,7 @@ class ReportController extends BaseController
             'to_ts' => $toTs,
             'category_id' => $categoryId,
             'owner_id' => $ownerId,
+            'department_id' => $departmentId,
         );
     }
 
@@ -66,24 +71,25 @@ class ReportController extends BaseController
     public function lifecycle()
     {
         $filters = $this->readFilters();
-        $rows = $this->reportModel->getLifecycleRows($filters['project_id'], $filters['from_ts'], $filters['to_ts'], $filters['category_id'], $filters['owner_id']);
+        $rows = $this->reportModel->getLifecycleRows($filters['project_id'], $filters['from_ts'], $filters['to_ts'], $filters['category_id'], $filters['owner_id'], $filters['department_id']);
         $summary = $this->reportModel->summarizeLifecycle($rows);
 
         $this->response->html($this->helper->layout->app('ExecutiveReports:report/lifecycle', array(
             'title' => t('Task Lifecycle Report'),
             'projects' => $this->projectsList(),
             'categories' => $this->reportModel->getCategoryOptions($filters['project_id']),
+            'departments' => $this->reportModel->getDepartmentOptions($filters['project_id']),
             'people' => $this->reportModel->getPersonOptions($filters['project_id']),
             'filters' => $filters,
             'rows' => $rows,
-            'summary' => $summary,
+                        'summary' => $summary,
         )));
     }
 
     public function department()
     {
         $filters = $this->readFilters();
-        $rows = $this->reportModel->getDepartmentRows($filters['project_id'], $filters['from_ts'], $filters['to_ts'], $filters['category_id'], $filters['owner_id']);
+        $rows = $this->reportModel->getDepartmentRows($filters['project_id'], $filters['from_ts'], $filters['to_ts'], $filters['category_id'], $filters['owner_id'], $filters['department_id']);
         // summary boxes
         $summary = array('departments'=>0,'holders'=>0,'total'=>0,'open'=>0,'closed'=>0,'overdue'=>0);
         $depts = array();
@@ -101,6 +107,7 @@ class ReportController extends BaseController
             'title' => t('Department Workload Report'),
             'projects' => $this->projectsList(),
             'categories' => $this->reportModel->getCategoryOptions($filters['project_id']),
+            'departments' => $this->reportModel->getDepartmentOptions($filters['project_id']),
             'people' => $this->reportModel->getPersonOptions($filters['project_id']),
             'filters' => $filters,
             'rows' => $rows,
@@ -108,10 +115,51 @@ class ReportController extends BaseController
         )));
     }
 
+
+    public function smartMessages()
+    {
+        $filters = $this->readFilters();
+        $alerts = $this->reportModel->getSmartAlerts(
+            $filters['project_id'],
+            $filters['from_ts'],
+            $filters['to_ts'],
+            $filters['category_id'],
+            $filters['owner_id'],
+            $filters['department_id']
+        );
+
+        $summary = array(
+            'total' => count($alerts),
+            'danger' => 0,
+            'warning' => 0,
+            'info' => 0,
+        );
+        foreach ($alerts as $a) {
+            if ($a['level'] === 'danger') {
+                $summary['danger']++;
+            } elseif ($a['level'] === 'warning') {
+                $summary['warning']++;
+            } else {
+                $summary['info']++;
+            }
+        }
+
+        $this->response->html($this->helper->layout->app('ExecutiveReports:report/smart_messages', array(
+            'title' => 'Smart Messages',
+            'projects' => $this->projectsList(),
+            'categories' => $this->reportModel->getCategoryOptions($filters['project_id']),
+            'departments' => $this->reportModel->getDepartmentOptions($filters['project_id']),
+            'people' => $this->reportModel->getPersonOptions($filters['project_id']),
+            'filters' => $filters,
+            'alerts' => $alerts,
+            'summary' => $summary,
+        )));
+    }
+
     public function exportLifecycle()
     {
         $filters = $this->readFilters();
-        $rows = $this->reportModel->getLifecycleRows($filters['project_id'], $filters['from_ts'], $filters['to_ts'], $filters['category_id'], $filters['owner_id']);
+        $rows = $this->reportModel->getLifecycleRows($filters['project_id'], $filters['from_ts'], $filters['to_ts'], $filters['category_id'], $filters['owner_id'], $filters['department_id']);
         $headers = array(
             'ID', 'Reference', 'Title', 'Project', 'Department', 'Column',
             'Creator', 'Current Holder', 'Status',
@@ -140,7 +188,7 @@ class ReportController extends BaseController
     public function exportDepartment()
     {
         $filters = $this->readFilters();
-        $rows = $this->reportModel->getDepartmentRows($filters['project_id'], $filters['from_ts'], $filters['to_ts'], $filters['category_id'], $filters['owner_id']);
+        $rows = $this->reportModel->getDepartmentRows($filters['project_id'], $filters['from_ts'], $filters['to_ts'], $filters['category_id'], $filters['owner_id'], $filters['department_id']);
         $headers = array(
             'Department', 'Holder', 'Project', 'Total Tasks', 'Open', 'Closed', 'Overdue',
             'Avg Progress Self', 'Avg Progress Accept',

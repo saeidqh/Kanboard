@@ -4,7 +4,7 @@ namespace Kanboard\Plugin\HierarchicalRoles\Schema;
 
 use PDO;
 
-const VERSION = 4;
+const VERSION = 5;
 
 function version_1(PDO $pdo)
 {
@@ -206,10 +206,10 @@ function version_4(PDO $pdo)
     // Multi-role: drop restrictive unique if exists
     try {
         $pdo->exec("ALTER TABLE plugin_hierarchical_role_users DROP INDEX uniq_project_user");
-    } catch (Exception $e) {}
+    } catch (\Throwable $e) {}
     try {
         $pdo->exec("ALTER TABLE plugin_hierarchical_role_users ADD UNIQUE KEY uniq_role_user_project (role_id, user_id, project_id)");
-    } catch (Exception $e) {}
+    } catch (\Throwable $e) {}
 
     // New columns on roles
     $cols = array(
@@ -219,9 +219,9 @@ function version_4(PDO $pdo)
         "ADD COLUMN is_canonical TINYINT(1) NOT NULL DEFAULT 0",
     );
     foreach ($cols as $c) {
-        try { $pdo->exec("ALTER TABLE plugin_hierarchical_roles " . $c); } catch (Exception $e) {}
+        try { $pdo->exec("ALTER TABLE plugin_hierarchical_roles " . $c); } catch (\Throwable $e) {}
     }
-    try { $pdo->exec("ALTER TABLE plugin_hierarchical_roles ADD INDEX idx_related_role (related_role_id)"); } catch (Exception $e) {}
+    try { $pdo->exec("ALTER TABLE plugin_hierarchical_roles ADD INDEX idx_related_role (related_role_id)"); } catch (\Throwable $e) {}
 
     // Context table
     $pdo->exec("CREATE TABLE IF NOT EXISTS plugin_user_role_context (
@@ -237,8 +237,8 @@ function version_4(PDO $pdo)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
     // owner_role_id on tasks
-    try { $pdo->exec("ALTER TABLE tasks ADD COLUMN owner_role_id INT NULL DEFAULT NULL"); } catch (Exception $e) {}
-    try { $pdo->exec("ALTER TABLE tasks ADD INDEX idx_owner_role (owner_role_id)"); } catch (Exception $e) {}
+    try { $pdo->exec("ALTER TABLE tasks ADD COLUMN owner_role_id INT NULL DEFAULT NULL"); } catch (\Throwable $e) {}
+    try { $pdo->exec("ALTER TABLE tasks ADD INDEX idx_owner_role (owner_role_id)"); } catch (\Throwable $e) {}
 
     // Mapping table
     $pdo->exec("CREATE TABLE IF NOT EXISTS plugin_role_mappings (
@@ -252,3 +252,80 @@ function version_4(PDO $pdo)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 }
 
+function version_5(PDO $pdo)
+{
+    // Idempotent: columns may already exist (manual SQL or partial migrate).
+    // MUST use \Exception / \PDOException — file is namespaced.
+
+    $hasColumn = function (PDO $pdo, $table, $column) {
+        try {
+            $stmt = $pdo->prepare(
+                "SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE()
+                   AND TABLE_NAME = ?
+                   AND COLUMN_NAME = ?"
+            );
+            $stmt->execute(array($table, $column));
+            return ((int) $stmt->fetchColumn()) > 0;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    };
+
+    $hasIndex = function (PDO $pdo, $table, $index) {
+        try {
+            $stmt = $pdo->prepare(
+                "SELECT COUNT(*) FROM information_schema.STATISTICS
+                 WHERE TABLE_SCHEMA = DATABASE()
+                   AND TABLE_NAME = ?
+                   AND INDEX_NAME = ?"
+            );
+            $stmt->execute(array($table, $index));
+            return ((int) $stmt->fetchColumn()) > 0;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    };
+
+    // plugin_hierarchical_roles.department_id
+    if (!$hasColumn($pdo, 'plugin_hierarchical_roles', 'department_id')) {
+        try {
+            $pdo->exec(
+                "ALTER TABLE plugin_hierarchical_roles
+                 ADD COLUMN department_id INT UNSIGNED NULL DEFAULT NULL
+                 AFTER project_id"
+            );
+        } catch (\Throwable $e) {
+            // ignore duplicate / race
+        }
+    }
+    if (!$hasIndex($pdo, 'plugin_hierarchical_roles', 'idx_hr_department')) {
+        try {
+            $pdo->exec(
+                "ALTER TABLE plugin_hierarchical_roles
+                 ADD INDEX idx_hr_department (department_id)"
+            );
+        } catch (\Throwable $e) {
+        }
+    }
+
+    // tasks.department_id
+    if (!$hasColumn($pdo, 'tasks', 'department_id')) {
+        try {
+            $pdo->exec(
+                "ALTER TABLE tasks
+                 ADD COLUMN department_id INT UNSIGNED NULL DEFAULT NULL"
+            );
+        } catch (\Throwable $e) {
+        }
+    }
+    if (!$hasIndex($pdo, 'tasks', 'idx_task_department')) {
+        try {
+            $pdo->exec(
+                "ALTER TABLE tasks
+                 ADD INDEX idx_task_department (department_id)"
+            );
+        } catch (\Throwable $e) {
+        }
+    }
+}

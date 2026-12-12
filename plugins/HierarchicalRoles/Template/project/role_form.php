@@ -123,6 +123,19 @@
                 <?= $this->form->label(t('Parent Role'), 'parent_id') ?>
                 <?= $this->form->select('parent_id', $parents, $values, $errors) ?>
                 <p class="form-help"><?= t('Leave empty for top-level role (Level 1). Level is calculated automatically.') ?></p>
+
+            <?= $this->form->label(t('Department'), 'department_id') ?>
+            <?php
+                $deptOptions = array('' => '— ' . t('Select department') . ' —');
+                if (!empty($departments) && is_array($departments)) {
+                    foreach ($departments as $d) {
+                        $deptOptions[(int)$d['id']] = $d['name'];
+                    }
+                }
+            ?>
+            <?= $this->form->select('department_id', $deptOptions, $values, $errors) ?>
+            <p class="form-help"><?= t('Department this role belongs to. Used to auto-tag tasks when this role is assigned.') ?></p>
+
             </div>
 
             <div class="form-column">

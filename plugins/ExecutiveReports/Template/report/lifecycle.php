@@ -1,6 +1,11 @@
 <?php $filter_action = 'lifecycle'; ?>
 <div class="page-header er-page-header">
     <h2><i class="fa fa-sitemap"></i> <?= t('Task Lifecycle Report') ?></h2>
+    <ul class="er-tabs">
+        <li><?= $this->url->link(t('Lifecycle'), 'ReportController', 'lifecycle', array('plugin' => 'ExecutiveReports')) ?></li>
+        <li><?= $this->url->link(t('Department'), 'ReportController', 'department', array('plugin' => 'ExecutiveReports')) ?></li>
+        <li><?= $this->url->link('Smart Messages', 'ReportController', 'smartMessages', array('plugin' => 'ExecutiveReports')) ?></li>
+    </ul>
     <ul>
         <li>
             <a class="btn btn-blue" href="<?= $this->url->href('ReportController', 'exportLifecycle', array(
@@ -16,7 +21,14 @@
     </ul>
 </div>
 
-<?= $this->render('ExecutiveReports:report/_filters', array('filters'=>$filters,'projects'=>$projects,'filter_action'=>'lifecycle')) ?>
+<?= $this->render('ExecutiveReports:report/_filters', array(
+    'filters' => $filters,
+    'projects' => $projects,
+    'categories' => isset($categories) ? $categories : array(),
+    'departments' => isset($departments) ? $departments : array(),
+    'people' => isset($people) ? $people : array(),
+    'filter_action' => 'lifecycle',
+)) ?>
 
 <div class="er-summary">
     <div class="er-box er-box-total"><div class="er-box-val"><?= (int)$summary['total'] ?></div><div class="er-box-lbl"><?= t('Total tasks') ?></div></div>
@@ -47,29 +59,59 @@
     </thead>
     <tbody>
     <?php if (empty($rows)): ?>
-        <tr><td colspan="12" class="er-empty"><?= t('No tasks for this scope / filter.') ?></td></tr>
+        <tr><td colspan="12" class="er-empty"><?= t('No data for this scope / filter.') ?></td></tr>
     <?php else: ?>
         <?php foreach ($rows as $r): ?>
-            <tr class="<?= $r['is_closed'] ? 'er-row-closed' : (($r['remain_days'] !== null && $r['remain_days'] < 0) ? 'er-row-overdue' : '') ?>">
-                <td>
-                    <a href="<?= $this->url->href('TaskViewController','show',array('task_id'=>$r['id'],'project_id'=>$r['project_id'])) ?>">#<?= (int)$r['id'] ?></a>
-                </td>
-                <td class="er-title"><?= $this->text->e($r['title']) ?></td>
+            <tr class="<?= !empty($r['is_overdue']) ? 'er-row-overdue' : '' ?>">
+                <td><?= $this->url->link('#'.$r['id'], 'TaskViewController', 'show', array('task_id' => $r['id'])) ?></td>
+                <td><?= $this->text->e($r['title']) ?></td>
                 <td><?= $this->text->e($r['project_name']) ?></td>
                 <td><?= $this->text->e($r['department']) ?></td>
                 <td><?= $this->text->e($r['creator_name']) ?></td>
-                <td><strong><?= $this->text->e($r['owner_name']) ?></strong></td>
-                <td><span class="er-pill <?= $r['is_closed'] ? 'er-pill-closed' : 'er-pill-open' ?>"><?= $this->text->e($r['status_label']) ?></span></td>
-                <td><?= $r['elapsed_days'] !== null ? (int)$r['elapsed_days'].'d' : '—' ?></td>
-                <td class="<?= ($r['remain_days'] !== null && $r['remain_days'] < 0) ? 'er-neg' : '' ?>">
-                    <?= $r['remain_days'] !== null ? (int)$r['remain_days'].'d' : '—' ?>
+                <td><?= $this->text->e($r['owner_name']) ?></td>
+                <td>
+                    <?php if (!empty($r['is_closed'])): ?>
+                        <span class="er-badge er-badge-closed"><?= t('Closed') ?></span>
+                    <?php else: ?>
+                        <span class="er-badge er-badge-open"><?= t('Open') ?></span>
+                    <?php endif ?>
                 </td>
-                <td><?= $r['manual_progress'] !== null && $r['manual_progress'] !== '' ? $this->text->e($r['manual_progress']).'%' : '—' ?></td>
-                <td><?= $r['accept_progress'] !== null && $r['accept_progress'] !== '' ? $this->text->e($r['accept_progress']).'%' : '—' ?></td>
-                <td class="er-chain"><?= $this->text->e($r['forward_chain'] ?: '—') ?></td>
+                <td><?= $r['elapsed_days'] !== null ? $r['elapsed_days'].'d' : '—' ?></td>
+                <td class="<?= (isset($r['remain_days']) && $r['remain_days'] !== null && $r['remain_days'] < 0) ? 'er-neg' : '' ?>">
+                    <?= $r['remain_days'] !== null ? $r['remain_days'].'d' : '—' ?>
+                </td>
+                <td><?= $r['manual_progress'] !== null && $r['manual_progress'] !== '' ? $r['manual_progress'].'%' : '—' ?></td>
+                <td><?= $r['accept_progress'] !== null && $r['accept_progress'] !== '' ? $r['accept_progress'].'%' : '—' ?></td>
+                <td class="er-chain">
+                    <?php if (!empty($r['forward_chain_steps'])): ?>
+                        <button type="button"
+                            class="btn btn-blue er-chain-btn"
+                            data-task-id="<?= (int)$r['id'] ?>"
+                            data-task-title="<?= $this->text->e($r['title']) ?>"
+                            data-chain="<?= $this->text->e(json_encode($r['forward_chain_steps'], JSON_UNESCAPED_UNICODE)) ?>">
+                            <i class="fa fa-sitemap"></i>
+                            <?= t('Details') ?> (<?= count($r['forward_chain_steps']) ?>)
+                        </button>
+                    <?php else: ?>
+                        <span class="er-chain-empty">—</span>
+                    <?php endif ?>
+                </td>
             </tr>
-        <?php endforeach; ?>
-    <?php endif; ?>
+        <?php endforeach ?>
+    <?php endif ?>
     </tbody>
 </table>
 </div>
+
+
+<div id="er-chain-modal" class="er-modal" hidden>
+    <div class="er-modal-backdrop" data-er-close></div>
+    <div class="er-modal-dialog" role="dialog" aria-modal="true" dir="rtl" lang="fa">
+        <div class="er-modal-header">
+            <h3 id="er-chain-modal-title">زنجیره ارجاع</h3>
+            <button type="button" class="er-modal-close" data-er-close aria-label="Close">&times;</button>
+        </div>
+        <div class="er-modal-body" id="er-chain-modal-body"></div>
+    </div>
+</div>
+<script src="<?= $this->url->dir() ?>plugins/ExecutiveReports/Asset/js/chain_modal.js"></script>

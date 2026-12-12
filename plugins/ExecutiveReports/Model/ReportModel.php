@@ -105,6 +105,8 @@ class ReportModel extends Base
                 'tasks.owner_id',
                 'tasks.column_id',
                 'tasks.category_id',
+                'tasks.department_id',
+                'tasks.owner_role_id',
                 'tasks.is_active',
                 'tasks.date_creation',
                 'tasks.date_started',
@@ -188,6 +190,108 @@ class ReportModel extends Base
         return $map;
     }
 
+
+    /**
+     * Map user_id => department name via hierarchical role assignment.
+     * Prefer role in given project; fallback any active role department.
+     */
+    public function getUserDepartmentMap(array $userIds, $projectId = 0)
+    {
+        $map = array();
+        $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds))));
+        if (empty($userIds)) {
+            return $map;
+        }
+
+        $run = function ($ids, $onlyProject) use (&$map) {
+            if (empty($ids)) {
+                return;
+            }
+            try {
+                $placeholders = implode(',', array_fill(0, count($ids), '?'));
+                $params = $ids;
+                $sql = "SELECT hru.user_id, d.name AS department_name, hr.department_id
+                        FROM plugin_hierarchical_role_users hru
+                        INNER JOIN plugin_hierarchical_roles hr ON hr.id = hru.role_id
+                        LEFT JOIN plugin_departments d ON d.id = hr.department_id
+                        WHERE hru.user_id IN ($placeholders)";
+                if ((int) $onlyProject > 0) {
+                    $sql .= " AND hru.project_id = ?";
+                    $params[] = (int) $onlyProject;
+                }
+                $sql .= " ORDER BY hru.id DESC";
+                $stmt = $this->db->execute($sql, $params);
+                $rows = $stmt ? $stmt->fetchAll(\PDO::FETCH_ASSOC) : array();
+                foreach ($rows as $row) {
+                    $uid = (int) $row['user_id'];
+                    if (!empty($map[$uid])) {
+                        continue;
+                    }
+                    $name = !empty($row['department_name']) ? $row['department_name'] : '';
+                    if ($name !== '') {
+                        $map[$uid] = $name;
+                    }
+                }
+            } catch (\Exception $e) {
+            }
+        };
+
+        // 1) roles in this project
+        $run($userIds, $projectId);
+        // 2) any project role for missing users
+        $missing = array_values(array_diff($userIds, array_keys($map)));
+        if (!empty($missing)) {
+            $run($missing, 0);
+        }
+
+        return $map;
+    }
+
+    /**
+     * Gregorian timestamp → Jalali date+time string (Y/m/d H:i)
+     */
+    public function formatJalaliDateTime($timestamp)
+    {
+        $timestamp = (int) $timestamp;
+        if ($timestamp <= 0) {
+            return '—';
+        }
+        $g_y = (int) date('Y', $timestamp);
+        $g_m = (int) date('n', $timestamp);
+        $g_d = (int) date('j', $timestamp);
+        $time = date('H:i', $timestamp);
+
+        list($jy, $jm, $jd) = $this->gregorianToJalali($g_y, $g_m, $g_d);
+        return sprintf('%04d/%02d/%02d %s', $jy, $jm, $jd, $time);
+    }
+
+    /**
+     * Standard Gregorian → Jalali conversion
+     */
+    public function gregorianToJalali($gy, $gm, $gd)
+    {
+        $g_d_m = array(0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334);
+        $gy2 = ($gm > 2) ? ($gy + 1) : $gy;
+        $days = 355666 + (365 * $gy) + (int)(($gy2 + 3) / 4) - (int)(($gy2 + 99) / 100)
+            + (int)(($gy2 + 399) / 400) + $gd + $g_d_m[$gm - 1];
+        $jy = -1595 + (33 * (int)($days / 12053));
+        $days %= 12053;
+        $jy += 4 * (int)($days / 1461);
+        $days %= 1461;
+        if ($days > 365) {
+            $jy += (int)(($days - 1) / 365);
+            $days = ($days - 1) % 365;
+        }
+        if ($days < 186) {
+            $jm = 1 + (int)($days / 31);
+            $jd = 1 + ($days % 31);
+        } else {
+            $jm = 7 + (int)(($days - 186) / 30);
+            $jd = 1 + (($days - 186) % 30);
+        }
+        return array((int) $jy, (int) $jm, (int) $jd);
+    }
+
     public function getForwardHistory(array $taskIds)
     {
         $out = array();
@@ -216,34 +320,39 @@ class ReportModel extends Base
         return $out;
     }
 
-    public function getDepartmentName($categoryId, $projectId)
+    public function getDepartmentNameFromId($departmentId, $projectId = 0)
     {
         static $cache = array();
-        $key = $projectId . ':' . $categoryId;
-        if (isset($cache[$key])) {
-            return $cache[$key];
+        $departmentId = (int) $departmentId;
+        if ($departmentId <= 0) {
+            return t('Uncategorized');
         }
-        if ($categoryId > 0) {
-            $c = $this->categoryModel->getById($categoryId);
-            if ($c) {
-                return $cache[$key] = $c['name'];
-            }
+        if (isset($cache[$departmentId])) {
+            return $cache[$departmentId];
         }
-        // fallback departments plugin
         try {
-            $d = $this->db->table('plugin_departments')->eq('project_id', $projectId)->eq('id', $categoryId)->findOne();
-            if ($d) {
-                return $cache[$key] = $d['name'];
+            $d = $this->db->table('plugin_departments')->eq('id', $departmentId)->findOne();
+            if ($d && !empty($d['name'])) {
+                $cache[$departmentId] = $d['name'];
+                return $d['name'];
             }
         } catch (\Exception $e) {
         }
-        return $cache[$key] = t('Uncategorized');
+        $cache[$departmentId] = t('Uncategorized');
+        return $cache[$departmentId];
     }
 
     /**
-     * Lifecycle rows for executive view
+     * @deprecated kept for compatibility — department is no longer derived from category
      */
-    public function getLifecycleRows($projectId, $fromTs = null, $toTs = null, $categoryId = 0, $ownerId = 0)
+    public function getDepartmentName($categoryId, $projectId)
+    {
+        // Legacy path: category was wrongly used as department
+        return t('Uncategorized');
+    }
+
+    
+    public function getLifecycleRows($projectId, $fromTs = null, $toTs = null, $categoryId = 0, $ownerId = 0, $departmentId = 0)
     {
         $now = time();
         $q = $this->baseTaskQuery($projectId);
@@ -256,6 +365,16 @@ class ReportModel extends Base
         } elseif ($categoryId === -1) {
             // Uncategorized
             $q->eq('tasks.category_id', 0);
+        }
+        $departmentId = (int) $departmentId;
+        if ($departmentId > 0) {
+            $q->eq('tasks.department_id', $departmentId);
+        } elseif ($departmentId === -1) {
+            // No department set
+            $q->beginOr();
+            $q->eq('tasks.department_id', 0);
+            $q->isNull('tasks.department_id');
+            $q->closeOr();
         }
         if ($ownerId > 0) {
             $q->eq('tasks.owner_id', $ownerId);
@@ -277,6 +396,7 @@ class ReportModel extends Base
             }
         }
         $users = $this->getUserMap($userIds);
+        $deptCache = array();
 
         $out = array();
         foreach ($rows as $r) {
@@ -293,12 +413,57 @@ class ReportModel extends Base
                 $remainDays = (int) floor(($due - $now) / 86400);
             }
 
-            $chain = array();
+            $taskProjectId = (int) $r['project_id'];
+            if (!isset($deptCache[$taskProjectId])) {
+                $deptCache[$taskProjectId] = $this->getUserDepartmentMap($userIds, $taskProjectId);
+            }
+            $userDepts = $deptCache[$taskProjectId];
+            // Fallback: task's own department for people still without a role department
+            $taskDeptName = $this->getDepartmentNameFromId(isset($r['department_id']) ? (int) $r['department_id'] : 0, $taskProjectId);
+            if ($taskDeptName === t('Uncategorized')) {
+                $taskDeptName = '';
+            }
+
+            $chainParts = array();
+            $chainSteps = array();
             if (!empty($forwards[$id])) {
+                $stepNo = 0;
                 foreach ($forwards[$id] as $f) {
-                    $from = isset($users[(int)$f['from_user_id']]) ? $users[(int)$f['from_user_id']] : '#'.$f['from_user_id'];
-                    $to = isset($users[(int)$f['to_user_id']]) ? $users[(int)$f['to_user_id']] : '#'.$f['to_user_id'];
-                    $chain[] = $from . ' → ' . $to;
+                    $stepNo++;
+                    $fromId = (int) $f['from_user_id'];
+                    $toId = (int) $f['to_user_id'];
+                    $from = isset($users[$fromId]) ? $users[$fromId] : ('#' . $fromId);
+                    $to = isset($users[$toId]) ? $users[$toId] : ('#' . $toId);
+                    $fromDept = isset($userDepts[$fromId]) ? $userDepts[$fromId] : '';
+                    $toDept = isset($userDepts[$toId]) ? $userDepts[$toId] : '';
+                    if ($fromDept === '' && $taskDeptName !== '') {
+                        $fromDept = $taskDeptName;
+                    }
+                    if ($toDept === '' && $taskDeptName !== '') {
+                        $toDept = $taskDeptName;
+                    }
+                    if ($fromDept === '') {
+                        $fromDept = 'بدون دپارتمان';
+                    }
+                    if ($toDept === '') {
+                        $toDept = 'بدون دپارتمان';
+                    }
+                    $at = !empty($f['forwarded_at']) ? (int) $f['forwarded_at'] : 0;
+                    $dateLabel = $at > 0 ? $this->formatJalaliDateTime($at) : '—';
+
+                    $fromLabel = $from . ($fromDept !== '' ? ' [' . $fromDept . ']' : '');
+                    $toLabel = $to . ($toDept !== '' ? ' [' . $toDept . ']' : '');
+                    $chainParts[] = $fromLabel . ' → ' . $toLabel . ' @ ' . $dateLabel;
+
+                    $chainSteps[] = array(
+                        'n' => $stepNo,
+                        'from' => $from,
+                        'from_dept' => $fromDept,
+                        'to' => $to,
+                        'to_dept' => $toDept,
+                        'date' => $dateLabel,
+                        'ts' => $at,
+                    );
                 }
             }
 
@@ -312,7 +477,8 @@ class ReportModel extends Base
                 'project_id' => (int)$r['project_id'],
                 'project_name' => $r['project_name'],
                 'column_title' => $r['column_title'],
-                'department' => $this->getDepartmentName((int)$r['category_id'], (int)$r['project_id']),
+                'department' => $this->getDepartmentNameFromId(isset($r['department_id']) ? (int)$r['department_id'] : 0, (int)$r['project_id']),
+                'department_id' => isset($r['department_id']) ? (int)$r['department_id'] : 0,
                 'creator_id' => (int)$r['creator_id'],
                 'creator_name' => isset($users[(int)$r['creator_id']]) ? $users[(int)$r['creator_id']] : '—',
                 'owner_id' => (int)$r['owner_id'],
@@ -329,7 +495,8 @@ class ReportModel extends Base
                 'time_spent' => $r['time_spent'],
                 'manual_progress' => $mp,
                 'accept_progress' => $ap,
-                'forward_chain' => implode(' | ', $chain),
+                'forward_chain' => !empty($chainParts) ? implode('  |  ', $chainParts) : '',
+                'forward_chain_steps' => $chainSteps,
                 'priority' => $r['priority'],
             );
         }
@@ -339,9 +506,9 @@ class ReportModel extends Base
     /**
      * Department aggregation
      */
-    public function getDepartmentRows($projectId, $fromTs = null, $toTs = null, $categoryId = 0, $ownerId = 0)
+    public function getDepartmentRows($projectId, $fromTs = null, $toTs = null, $categoryId = 0, $ownerId = 0, $departmentId = 0)
     {
-        $tasks = $this->getLifecycleRows($projectId, $fromTs, $toTs, $categoryId, $ownerId);
+        $tasks = $this->getLifecycleRows($projectId, $fromTs, $toTs, $categoryId, $ownerId, $departmentId);
         $groups = array();
 
         foreach ($tasks as $t) {
@@ -404,6 +571,107 @@ class ReportModel extends Base
     /**
      * Categories (used as department filter options) for one or all projects.
      */
+
+
+    /**
+     * Smart alerts: overdue open tasks with person + department names.
+     */
+    public function getSmartAlerts($projectId, $fromTs = null, $toTs = null, $categoryId = 0, $ownerId = 0, $departmentId = 0)
+    {
+        $engine = new \Kanboard\Plugin\ExecutiveReports\Service\SmartAlertEngine($this->container);
+        return $engine->build($projectId, $fromTs, $toTs, $categoryId, $ownerId, $departmentId);
+    }
+
+
+    public function getOpenRequestsByTaskIdsPublic(array $taskIds)
+    {
+        return $this->getOpenRequestsByTaskIds($taskIds);
+    }
+
+    protected function getOpenRequestsByTaskIds(array $taskIds)
+    {
+        $out = array();
+        $taskIds = array_values(array_filter(array_map('intval', $taskIds)));
+        if (empty($taskIds)) {
+            return $out;
+        }
+
+        $closed = array('accepted', 'completed', 'rejected', 'cancelled');
+        try {
+            $exists = $this->db->execute("SHOW TABLES LIKE 'requests'")->fetch();
+            if (!$exists) {
+                return $out;
+            }
+        } catch (\Exception $e) {
+            return $out;
+        }
+
+        try {
+            // Prefer source_task_id; also linked_task_id
+            $rows = $this->db->table('requests')
+                ->beginOr()
+                ->in('source_task_id', $taskIds)
+                ->in('linked_task_id', $taskIds)
+                ->closeOr()
+                ->findAll();
+        } catch (\Exception $e) {
+            try {
+                $rows = $this->db->table('requests')
+                    ->in('source_task_id', $taskIds)
+                    ->findAll();
+            } catch (\Exception $e2) {
+                return $out;
+            }
+        }
+
+        foreach ($rows as $req) {
+            $st = isset($req['status']) ? strtolower((string) $req['status']) : '';
+            if (in_array($st, $closed, true)) {
+                continue;
+            }
+            $tid = 0;
+            if (!empty($req['source_task_id'])) {
+                $tid = (int) $req['source_task_id'];
+            } elseif (!empty($req['linked_task_id'])) {
+                $tid = (int) $req['linked_task_id'];
+            }
+            if ($tid <= 0 || !in_array($tid, $taskIds, true)) {
+                continue;
+            }
+            if (!isset($out[$tid])) {
+                $out[$tid] = array('count' => 0, 'statuses' => array());
+            }
+            $out[$tid]['count']++;
+            if ($st !== '' && !in_array($st, $out[$tid]['statuses'], true)) {
+                $out[$tid]['statuses'][] = $st;
+            }
+        }
+
+        return $out;
+    }
+
+
+    public function getDepartmentOptions($projectId = 0)
+    {
+        $projectId = (int) $projectId;
+        $q = $this->db->table('plugin_departments')->eq('is_active', 1)->asc('position')->asc('name');
+        if ($projectId > 0) {
+            $q->eq('project_id', $projectId);
+        }
+        try {
+            $rows = $q->findAll();
+        } catch (\Exception $e) {
+            return array();
+        }
+        $out = array();
+        if (is_array($rows)) {
+            foreach ($rows as $d) {
+                $out[] = array('id' => (int)$d['id'], 'name' => $d['name'], 'project_id' => (int)$d['project_id']);
+            }
+        }
+        return $out;
+    }
+
     public function getCategoryOptions($projectId = 0)
     {
         $projectId = (int) $projectId;

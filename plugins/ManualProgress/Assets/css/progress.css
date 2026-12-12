@@ -157,3 +157,22 @@ a.tf-btn-forward:hover {
     filter: brightness(1.08);
     color: #fff !important;
 }
+
+/* Board card due dates — green (normal / today); overdue stays attention red */
+.task-board .task-date,
+.task-board-icons .task-date,
+span.task-date {
+    color: #15803d !important;
+    font-weight: 600;
+}
+.task-board .task-date-today,
+span.task-date-today {
+    color: #16a34a !important;
+    font-weight: 700;
+}
+/* Overdue: keep red so risk stays visible */
+.task-board .task-date-overdue,
+span.task-date-overdue {
+    color: #dc2626 !important;
+    font-weight: 700;
+}

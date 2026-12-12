@@ -19,6 +19,30 @@ class Plugin extends Base
         // Enforce creator-or-virtual edit rule on all task updates
         $this->helper->register('projectRole', '\Kanboard\Plugin\HierarchicalRoles\Helper\HierarchicalProjectRoleHelper');
 
+        // Auto-fill tasks.department_id from assigned hierarchical role (owner_role_id)
+        $fillDepartment = function (array &$values) {
+            $roleId = 0;
+            if (isset($_POST['owner_role_id']) && $_POST['owner_role_id'] !== '') {
+                $roleId = (int) $_POST['owner_role_id'];
+            } elseif (!empty($values['owner_role_id'])) {
+                $roleId = (int) $values['owner_role_id'];
+            }
+            if ($roleId <= 0) {
+                return;
+            }
+            try {
+                $role = $this->db->table('plugin_hierarchical_roles')->eq('id', $roleId)->findOne();
+                if ($role && !empty($role['department_id'])) {
+                    $values['department_id'] = (int) $role['department_id'];
+                }
+            } catch (\Exception $e) {
+            }
+        };
+        $this->hook->on('model:task:creation:prepare', $fillDepartment);
+        $this->hook->on('model:task:modification:prepare', $fillDepartment);
+
+
+
         // Close task = same rule as edit (creator / admin / virtual only)
         $this->container['taskStatusModel'] = $this->container->factory(function ($c) {
             return new \Kanboard\Plugin\HierarchicalRoles\Model\RestrictedTaskStatusModel($c);
@@ -185,6 +209,22 @@ class Plugin extends Base
         );
     }
 
+
+    /**
+     * Register helpers via Loader (runs before initialize).
+     * Prevents "Identifier hierarchicalRoleHelper is not defined".
+     */
+    public function getHelpers()
+    {
+        return array(
+            'Plugin\HierarchicalRoles\Helper' => array(
+                'HierarchicalRoleHelper',
+                'HierarchicalTaskHelper',
+                'HierarchicalProjectRoleHelper',
+            )
+        );
+    }
+
     public function getPluginName()
     {
         return 'Hierarchical Roles';
@@ -202,7 +242,7 @@ class Plugin extends Base
 
     public function getPluginVersion()
     {
-        return '2.1.6';
+        return '2.1.7';
     }
 
     public function getPluginHomepage()

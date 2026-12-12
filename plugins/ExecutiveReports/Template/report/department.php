@@ -1,5 +1,11 @@
+<?php $filter_action = 'department'; ?>
 <div class="page-header er-page-header">
     <h2><i class="fa fa-building"></i> <?= t('Department Workload Report') ?></h2>
+    <ul class="er-tabs">
+        <li><?= $this->url->link(t('Lifecycle'), 'ReportController', 'lifecycle', array('plugin' => 'ExecutiveReports')) ?></li>
+        <li><?= $this->url->link(t('Department'), 'ReportController', 'department', array('plugin' => 'ExecutiveReports')) ?></li>
+        <li><?= $this->url->link('Smart Messages', 'ReportController', 'smartMessages', array('plugin' => 'ExecutiveReports')) ?></li>
+    </ul>
     <ul>
         <li>
             <a class="btn btn-blue" href="<?= $this->url->href('ReportController', 'exportDepartment', array(
@@ -15,7 +21,14 @@
     </ul>
 </div>
 
-<?= $this->render('ExecutiveReports:report/_filters', array('filters'=>$filters,'projects'=>$projects,'filter_action'=>'department')) ?>
+<?= $this->render('ExecutiveReports:report/_filters', array(
+    'filters' => $filters,
+    'projects' => $projects,
+    'categories' => isset($categories) ? $categories : array(),
+    'departments' => isset($departments) ? $departments : array(),
+    'people' => isset($people) ? $people : array(),
+    'filter_action' => 'department',
+)) ?>
 
 <div class="er-summary">
     <div class="er-box er-box-total"><div class="er-box-val"><?= (int)$summary['departments'] ?></div><div class="er-box-lbl"><?= t('Departments') ?></div></div>
@@ -65,8 +78,8 @@
                     <div class="er-bar"><span style="width:<?= $pct ?>%"></span></div>
                 </td>
             </tr>
-        <?php endforeach; ?>
-    <?php endif; ?>
+        <?php endforeach ?>
+    <?php endif ?>
     </tbody>
 </table>
 </div>

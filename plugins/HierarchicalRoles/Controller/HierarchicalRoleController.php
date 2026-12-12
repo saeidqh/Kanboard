@@ -11,6 +11,28 @@ use Kanboard\Plugin\HierarchicalRoles\Model\PermissionModel;
 
 class HierarchicalRoleController extends BaseController
 {
+
+    /**
+     * Active departments for a project (from plugin_departments / AhvazTaskFields).
+     */
+    protected function getDepartmentOptions($projectId)
+    {
+        $out = array();
+        try {
+            $rows = $this->db->table('plugin_departments')
+                ->eq('project_id', (int) $projectId)
+                ->eq('is_active', 1)
+                ->asc('position')
+                ->asc('name')
+                ->findAll();
+            if (is_array($rows)) {
+                return $rows;
+            }
+        } catch (\Exception $e) {
+        }
+        return $out;
+    }
+
     private function checkAccess()
     {
         $project = $this->getProject();
@@ -58,6 +80,7 @@ class HierarchicalRoleController extends BaseController
             'values'  => $values + array('project_id' => $project['id']),
             'errors'  => $errors,
             'parents' => $roleModel->getListForDropdown($project['id']),
+            'departments' => $this->getDepartmentOptions($project['id']),
             'title'   => t('New Role'),
         )));
     }
@@ -118,6 +141,7 @@ class HierarchicalRoleController extends BaseController
             'values'  => empty($values) ? $role : $values,
             'errors'  => $errors,
             'parents' => $roleModel->getListForDropdown($project['id'], $roleId),
+            'departments' => $this->getDepartmentOptions($project['id']),
             'title'   => t('Edit Role'),
         )));
     }
