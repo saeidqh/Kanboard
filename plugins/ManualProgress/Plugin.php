@@ -30,6 +30,7 @@ class Plugin extends Base
         $this->hook->on('template:layout:css', array('template' => 'plugins/ManualProgress/Assets/css/progress.css'));
         // Priority spectrum (board cards + detail chip)
         $this->hook->on('template:layout:css', array('template' => 'plugins/ManualProgress/Assets/css/priority_spectrum.css'));
+        // Do NOT override board/task_footer (breaks other plugins' hooks). Badge labels via CSS/JS only.
         $this->hook->on('template:layout:js', array('template' => 'plugins/ManualProgress/Assets/js/progress.js'));
 
         $this->route->addRoute('/manual-progress/save/:task_id', 'ManualProgressController', 'save', 'ManualProgress');
@@ -290,7 +291,7 @@ class Plugin extends Base
 
     public function getPluginVersion()
     {
-        return '1.3.1';
+        return '1.3.4';
     }
 
     public function getPluginHomepage()

@@ -140,7 +140,14 @@ class TaskModificationController extends BaseController
         $task = $this->getTask();
         $values = $this->request->getValues();
         $values['id'] = $task['id'];
-        $values['project_id'] = $task['project_id'];
+        // Prefer project selected in the edit form (POST), not only the existing task project
+        $formProjectId = 0;
+        if (isset($_POST['project_id']) && (int) $_POST['project_id'] > 0) {
+            $formProjectId = (int) $_POST['project_id'];
+        } elseif (!empty($values['project_id'])) {
+            $formProjectId = (int) $values['project_id'];
+        }
+        $values['project_id'] = $formProjectId > 0 ? $formProjectId : (int) $task['project_id'];
 
         list($valid, $errors) = $this->taskValidator->validateModification($values);
 

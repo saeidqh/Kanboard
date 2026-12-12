@@ -19,12 +19,14 @@ class TaskSubscriber extends Base implements EventSubscriberInterface
 
     public function afterCreate(GenericEvent $event)
     {
+        $this->forceProjectId($event);
         $this->persistDoD($event);
         $this->enforceRequired($event, true);
     }
 
     public function afterUpdate(GenericEvent $event)
     {
+        $this->forceProjectId($event);
         $this->persistDoD($event);
         $this->enforceRequired($event, false);
     }
@@ -33,6 +35,74 @@ class TaskSubscriber extends Base implements EventSubscriberInterface
      * Write Definition of Done into definition_of_done table + optional tasks column.
      * Does NOT call Plugin Loader APIs (getPlugin does not exist on Loader).
      */
+
+    protected function forceProjectId(GenericEvent $event)
+    {
+        $taskId = isset($event['task_id']) ? (int) $event['task_id'] : 0;
+        if ($taskId <= 0 && isset($event['task']['id'])) {
+            $taskId = (int) $event['task']['id'];
+        }
+        if ($taskId <= 0) {
+            return;
+        }
+
+        $formPid = 0;
+        if (isset($_POST['project_id']) && $_POST['project_id'] !== '') {
+            $formPid = (int) $_POST['project_id'];
+        }
+        if ($formPid <= 0) {
+            try {
+                $values = $this->request->getValues();
+                if (!empty($values['project_id'])) {
+                    $formPid = (int) $values['project_id'];
+                }
+            } catch (\Exception $e) {
+            }
+        }
+        if ($formPid <= 0) {
+            return;
+        }
+
+        try {
+            $row = $this->db->table(TaskModel::TABLE)->eq('id', $taskId)->findOne();
+            if (!$row || (int) $row['project_id'] === $formPid) {
+                return;
+            }
+            $update = array('project_id' => $formPid);
+            try {
+                $cols = $this->columnModel->getList($formPid);
+                $colId = isset($_POST['column_id']) ? (int) $_POST['column_id'] : (int) $row['column_id'];
+                if ($colId <= 0 || !isset($cols[$colId])) {
+                    foreach ($cols as $cid => $title) {
+                        if ($cid !== '' && (int) $cid > 0) {
+                            $colId = (int) $cid;
+                            break;
+                        }
+                    }
+                }
+                if ($colId > 0) {
+                    $update['column_id'] = $colId;
+                }
+                $sw = $this->swimlaneModel->getList($formPid, false, true);
+                $swId = isset($_POST['swimlane_id']) ? (int) $_POST['swimlane_id'] : (int) $row['swimlane_id'];
+                if ($swId <= 0 || !isset($sw[$swId])) {
+                    foreach ($sw as $sid => $title) {
+                        if ($sid !== '' && (int) $sid > 0) {
+                            $swId = (int) $sid;
+                            break;
+                        }
+                    }
+                }
+                if ($swId > 0) {
+                    $update['swimlane_id'] = $swId;
+                }
+            } catch (\Exception $e) {
+            }
+            $this->db->table(TaskModel::TABLE)->eq('id', $taskId)->update($update);
+        } catch (\Exception $e) {
+        }
+    }
+
     protected function persistDoD(GenericEvent $event)
     {
         $taskId = isset($event['task_id']) ? (int) $event['task_id'] : 0;

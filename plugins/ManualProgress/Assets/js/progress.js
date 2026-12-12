@@ -180,3 +180,97 @@
         });
     });
 })(jQuery);
+
+
+/* ---- Named priority labels on badges + form (text only, no card recolor) ---- */
+(function () {
+  var MAP = { '0': 'Low', '1': 'Normal', '2': 'High', '3': 'Critical', '4': 'Critical', '5': 'Critical',
+              'P0': 'Low', 'P1': 'Normal', 'P2': 'High', 'P3': 'Critical', 'P4': 'Critical', 'P5': 'Critical' };
+  function fixBadges(root) {
+    root = root || document;
+    var nodes = root.querySelectorAll('.prio-badge, span.task-priority');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.dataset.mpNamed === '1') continue;
+      var txt = (el.textContent || '').trim();
+      var cls = el.className || '';
+      var m = cls.match(/prio-(\d+)/);
+      var key = m ? m[1] : txt;
+      if (MAP[key]) {
+        el.textContent = MAP[key];
+        el.dataset.mpNamed = '1';
+        if (m && !el.classList.contains('prio-' + m[1])) {
+          el.classList.add('prio-' + m[1]);
+        }
+        if (!el.classList.contains('prio-badge') && el.classList.contains('task-priority')) {
+          el.classList.add('prio-badge');
+          if (m) el.classList.add('prio-' + m[1]);
+        }
+      } else if (/^P-?\d+$/i.test(txt)) {
+        var n = txt.replace(/^P/i, '');
+        if (MAP[n]) {
+          el.textContent = MAP[n];
+          el.classList.add('prio-badge', 'prio-' + n.replace('-', ''));
+          el.dataset.mpNamed = '1';
+        }
+      }
+    }
+  }
+  function fixSelect() {
+    var sel = document.getElementById('form-priority') || document.querySelector('select[name="priority"]');
+    if (!sel || sel.dataset.mpPrioNamed === '1') return;
+    for (var i = 0; i < sel.options.length; i++) {
+      var opt = sel.options[i];
+      var v = String(opt.value);
+      if (MAP[v] && (/^P?-?\d+$/i.test(opt.textContent.trim()) || opt.textContent.trim() === v)) {
+        opt.textContent = MAP[v];
+      }
+    }
+    sel.dataset.mpPrioNamed = '1';
+  }
+  function run() { fixBadges(document); fixSelect(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
+  else run();
+  document.addEventListener('click', function () { setTimeout(run, 250); }, true);
+})();
+
+
+/* ---- Apply blue spectrum classes on board cards from priority ---- */
+(function () {
+  function applyPrioCardClass(root) {
+    root = root || document;
+    var cards = root.querySelectorAll('.task-board');
+    for (var i = 0; i < cards.length; i++) {
+      var card = cards[i];
+      if (card.dataset.mpPrioClass === '1') continue;
+      var prio = null;
+      // data-priority attribute if present
+      if (card.getAttribute('data-priority') != null) {
+        prio = parseInt(card.getAttribute('data-priority'), 10);
+      }
+      // badge class
+      if (prio === null || isNaN(prio)) {
+        var badge = card.querySelector('.prio-badge');
+        if (badge) {
+          var m = (badge.className || '').match(/prio-(\d+)/);
+          if (m) prio = parseInt(m[1], 10);
+        }
+      }
+      // title attribute like Priority: 2
+      if ((prio === null || isNaN(prio)) && card.getAttribute('title')) {
+        var tm = card.getAttribute('title').match(/priority[:\s]+(\d+)/i);
+        if (tm) prio = parseInt(tm[1], 10);
+      }
+      if (prio === null || isNaN(prio)) continue;
+      card.classList.add('prio-card', 'prio-' + prio);
+      card.setAttribute('data-priority', String(prio));
+      card.dataset.mpPrioClass = '1';
+    }
+  }
+  function run() {
+    applyPrioCardClass(document);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
+  else run();
+  document.addEventListener('click', function () { setTimeout(run, 300); }, true);
+})();

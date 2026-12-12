@@ -1,154 +1,134 @@
 /**
- * Priority spectrum — Blue to Navy (Light → Deep Navy)
- * Mapping (as requested by user):
- *   0 = Low        → #B4C7E7
- *   1 = Medium     → #5B9BD5
- *   2 = High       → #2F5597
- *   3 = Critical   → #172554
- *   4 / 5          → same as Critical (deepest navy)
+ * Priority visual system
+ * - Named colored chips (Low / Normal / High / Critical)
+ * - Soft blue spectrum on the card background (user-friendly)
  *
- * Original was purple spectrum. Replaced completely.
+ * Mapping:
+ *   0 = Low        light blue-gray
+ *   1 = Normal     soft sky blue
+ *   2 = High       medium blue
+ *   3+ = Critical  deep navy blue
  */
-.task-board.prio-card {
+
+/* ---- Named chips (badge boxes only) ---- */
+.prio-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  padding: 4px 10px;
+  border-radius: 999px;
+  margin: 4px 0 2px;
+  vertical-align: middle;
+  box-shadow: 0 1px 2px rgba(15, 40, 80, 0.12);
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.prio-badge.prio-0 {
+  background: linear-gradient(180deg, #eef3fa, #d9e4f2);
+  color: #3d5a80;
+  border-color: #b7c9e0;
+}
+.prio-badge.prio-1 {
+  background: linear-gradient(180deg, #dceefb, #b7daf5);
+  color: #1a5276;
+  border-color: #7fb3d9;
+}
+.prio-badge.prio-2 {
+  background: linear-gradient(180deg, #5ba3d9, #2f6fad);
+  color: #fff;
+  border-color: #245f96;
+}
+.prio-badge.prio-3,
+.prio-badge.prio-4,
+.prio-badge.prio-5 {
+  background: linear-gradient(180deg, #2c4a7c, #172554);
+  color: #fff;
+  border-color: #0f1c3d;
+  font-weight: 800;
+}
+
+.tf-priority-forward-row .prio-badge {
+  font-size: 12px;
+  padding: 5px 12px;
+}
+
+/* ---- Soft blue spectrum on board cards ---- */
+.task-board {
   position: relative;
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+
+/* left accent strip */
+.task-board.prio-card {
   overflow: hidden;
   border-left-width: 0 !important;
 }
-.task-board.prio-card .prio-strip {
+.task-board .prio-strip,
+.task-board.prio-card::before {
+  content: "";
   position: absolute;
   top: 0;
   left: 0;
-  width: 6px;
+  width: 5px;
   height: 100%;
   border-radius: 3px 0 0 3px;
   z-index: 2;
+  pointer-events: none;
 }
 
-/* 0 – Low  (#B4C7E7) */
-.task-board.prio-0 {
-  background: linear-gradient(135deg, #f0f4fa 0%, #e4ecf7 55%, #d6e2f3 100%) !important;
+/* Low — very light cool blue */
+.task-board.prio-0,
+.task-board[data-priority="0"] {
+  background: linear-gradient(135deg, #f7f9fc 0%, #eef3f9 55%, #e6edf6 100%) !important;
+  box-shadow: 0 1px 0 rgba(61, 90, 128, 0.06);
 }
-.task-board.prio-0 .prio-strip {
-  background: linear-gradient(180deg, #c5d4eb, #B4C7E7);
-}
-
-/* 1 – Medium  (#5B9BD5) */
-.task-board.prio-1 {
-  background: linear-gradient(135deg, #e8f1fa 0%, #d0e4f5 50%, #b8d6ef 100%) !important;
-}
-.task-board.prio-1 .prio-strip {
-  background: linear-gradient(180deg, #7ab0de, #5B9BD5);
+.task-board.prio-0::before,
+.task-board[data-priority="0"]::before {
+  background: linear-gradient(180deg, #c5d4eb, #9fb6d4);
 }
 
-/* 2 – High  (#2F5597) */
-.task-board.prio-2 {
-  background: linear-gradient(135deg, #d6e4f5 0%, #a8c4e4 45%, #7a9fc9 100%) !important;
-  box-shadow: 0 1px 0 rgba(47, 85, 151, 0.12), 0 4px 12px rgba(47, 85, 151, 0.08);
+/* Normal — soft sky */
+.task-board.prio-1,
+.task-board[data-priority="1"] {
+  background: linear-gradient(135deg, #f3f8fd 0%, #e3f0fa 50%, #d4e7f6 100%) !important;
+  box-shadow: 0 1px 0 rgba(47, 111, 173, 0.08);
 }
-.task-board.prio-2 .prio-strip {
-  background: linear-gradient(180deg, #4a7ab5, #2F5597);
-  width: 7px;
-}
-
-/* 3 – Critical  (#172554) */
-.task-board.prio-3 {
-  background: linear-gradient(135deg, #c5d4eb 0%, #8ba3c9 40%, #5a7aab 100%) !important;
-  box-shadow: 0 1px 0 rgba(23, 37, 84, 0.18), 0 4px 14px rgba(23, 37, 84, 0.12);
-}
-.task-board.prio-3 .prio-strip {
-  background: linear-gradient(180deg, #2F5597, #1e3a6e 55%, #172554);
-  width: 7px;
+.task-board.prio-1::before,
+.task-board[data-priority="1"]::before {
+  background: linear-gradient(180deg, #7fb3d9, #5ba3d9);
 }
 
-/* 4 / 5 – deepest (same family as Critical) */
+/* High — richer blue */
+.task-board.prio-2,
+.task-board[data-priority="2"] {
+  background: linear-gradient(135deg, #e8f2fb 0%, #cfe4f6 45%, #a8cceb 100%) !important;
+  box-shadow: 0 1px 0 rgba(47, 111, 173, 0.12), 0 4px 12px rgba(47, 111, 173, 0.08);
+}
+.task-board.prio-2::before,
+.task-board[data-priority="2"]::before {
+  background: linear-gradient(180deg, #4a8fc4, #2f6fad);
+  width: 6px;
+}
+
+/* Critical — deep navy (still blue family, not red) */
+.task-board.prio-3,
 .task-board.prio-4,
-.task-board.prio-5 {
-  background: linear-gradient(135deg, #a8c0e0 0%, #6b8bb8 35%, #3d5f96 100%) !important;
-  box-shadow: 0 1px 0 rgba(23, 37, 84, 0.22), 0 4px 16px rgba(23, 37, 84, 0.16);
+.task-board.prio-5,
+.task-board[data-priority="3"],
+.task-board[data-priority="4"],
+.task-board[data-priority="5"] {
+  background: linear-gradient(135deg, #d9e3f2 0%, #aebfd9 40%, #7f96bc 100%) !important;
+  box-shadow: 0 1px 0 rgba(23, 37, 84, 0.14), 0 4px 14px rgba(23, 37, 84, 0.10);
 }
-.task-board.prio-4 .prio-strip,
-.task-board.prio-5 .prio-strip {
-  background: linear-gradient(180deg, #2F5597, #172554 50%, #0f1a38);
-  width: 8px;
-}
-
-/* ===== Badge on card ===== */
-.prio-badge {
-  display: inline-block;
-  margin-top: 6px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.4px;
-  color: #fff;
-  vertical-align: middle;
-}
-.prio-badge.prio-0 {
-  background: linear-gradient(90deg, #c5d4eb, #B4C7E7);
-  color: #1e3a5f;
-}
-.prio-badge.prio-1 {
-  background: linear-gradient(90deg, #7ab0de, #5B9BD5);
-}
-.prio-badge.prio-2 {
-  background: linear-gradient(90deg, #4a7ab5, #2F5597);
-}
-.prio-badge.prio-3 {
-  background: linear-gradient(90deg, #2F5597, #172554);
-}
-.prio-badge.prio-4,
-.prio-badge.prio-5 {
-  background: linear-gradient(90deg, #1e3a6e, #0f1a38);
-}
-
-/* ===== Detail page chip ===== */
-.prio-detail-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 12px;
-  border-radius: 999px;
-  font-weight: 700;
-  font-size: 13px;
-  color: #fff;
-}
-.prio-detail-chip.prio-0 {
-  background: linear-gradient(90deg, #c5d4eb, #B4C7E7);
-  color: #1e3a5f;
-}
-.prio-detail-chip.prio-1 {
-  background: linear-gradient(90deg, #7ab0de, #5B9BD5);
-}
-.prio-detail-chip.prio-2 {
-  background: linear-gradient(90deg, #4a7ab5, #2F5597);
-}
-.prio-detail-chip.prio-3 {
-  background: linear-gradient(90deg, #2F5597, #172554);
-}
-.prio-detail-chip.prio-4,
-.prio-detail-chip.prio-5 {
-  background: linear-gradient(90deg, #1e3a6e, #0f1a38);
-}
-
-/* Text colors on cards for readability */
-.task-board.prio-card .task-board-title a {
-  color: #0f1a38;
-}
-.task-board.prio-card .task-board-assignee {
-  color: #1e3a5f;
-}
-
-/* Higher priorities – keep dark text for contrast on the lighter gradient backgrounds */
-.task-board.prio-2 .task-board-title a,
-.task-board.prio-3 .task-board-title a,
-.task-board.prio-4 .task-board-title a,
-.task-board.prio-5 .task-board-title a {
-  color: #0a1428;
-}
-.task-board.prio-2 .task-board-assignee,
-.task-board.prio-3 .task-board-assignee,
-.task-board.prio-4 .task-board-assignee,
-.task-board.prio-5 .task-board-assignee {
-  color: #172554;
+.task-board.prio-3::before,
+.task-board.prio-4::before,
+.task-board.prio-5::before,
+.task-board[data-priority="3"]::before,
+.task-board[data-priority="4"]::before,
+.task-board[data-priority="5"]::before {
+  background: linear-gradient(180deg, #2c4a7c, #172554);
+  width: 7px;
 }

@@ -72,7 +72,9 @@ class Plugin extends Base
             } catch (\Exception $e) {
                 $posted = array();
             }
-            if (!empty($posted['project_id'])) {
+            if (isset($_POST['project_id']) && (int) $_POST['project_id'] > 0) {
+                $values['project_id'] = (int) $_POST['project_id'];
+            } elseif (!empty($posted['project_id'])) {
                 $pid = (int) $posted['project_id'];
                 if ($pid > 0) {
                     $values['project_id'] = $pid;
@@ -87,6 +89,13 @@ class Plugin extends Base
                 $dod = trim((string) $posted['definition_of_done']);
             }
             $this->container['ahvaz_pending_dod'] = $dod;
+
+            // Stash form project_id (core controller forces URL project_id before create)
+            if (!empty($values['project_id'])) {
+                $this->container['ahvaz_pending_project_id'] = (int) $values['project_id'];
+            } elseif (!empty($posted['project_id'])) {
+                $this->container['ahvaz_pending_project_id'] = (int) $posted['project_id'];
+            }
 
             // Always remove from task insert payload — DoD is stored in definition_of_done
             // table (and optionally tasks.definition_of_done via aftersave update).
@@ -122,34 +131,62 @@ class Plugin extends Base
             }
         });
 
-        // After create: push Definition of Done into DefinitionOfDone plugin table + optional tasks column
+        // After create:
+        //  1) Force project_id from form (core TaskCreationController overwrites with URL project)
+        //  2) Push Definition of Done into DefinitionOfDone plugin table
         $this->hook->on('model:task:creation:aftersave', function ($taskId) {
             $taskId = (int) $taskId;
             if ($taskId <= 0) {
                 return;
             }
 
+            // Always correct project_id from form POST (core forces URL project)
+            $this->forceTaskProjectFromForm($taskId);
+            try { unset($this->container['ahvaz_pending_project_id']); } catch (\Exception $e) {}
+
+            // Definition of Done
             $text = '';
             if (!empty($this->container['ahvaz_pending_dod'])) {
                 $text = trim((string) $this->container['ahvaz_pending_dod']);
             }
             if ($text === '') {
-                try {
-                    $posted = $this->request->getValues();
-                    $text = isset($posted['definition_of_done']) ? trim((string) $posted['definition_of_done']) : '';
-                } catch (\Exception $e) {
-                    $text = '';
+                if (isset($_POST['definition_of_done'])) {
+                    $text = trim((string) $_POST['definition_of_done']);
+                } else {
+                    try {
+                        $posted = $this->request->getValues();
+                        if (isset($posted['definition_of_done'])) {
+                            $text = trim((string) $posted['definition_of_done']);
+                        }
+                    } catch (\Exception $e) {
+                    }
                 }
             }
-            // Clear stash
             try { unset($this->container['ahvaz_pending_dod']); } catch (\Exception $e) {}
 
-            if ($text === '') {
-                return;
+            if ($text !== '') {
+                $this->persistDefinitionOfDone($taskId, $text);
             }
-
-            $this->persistDefinitionOfDone($taskId, $text);
         });
+
+        // Edit form: allow project_id change from dropdown
+        $this->hook->on('model:task:modification:prepare', function (array &$values) {
+            if (isset($_POST['project_id']) && (int) $_POST['project_id'] > 0) {
+                $values['project_id'] = (int) $_POST['project_id'];
+            }
+            try {
+                if (!empty($values['project_id'])) {
+                    $this->container['ahvaz_pending_project_id'] = (int) $values['project_id'];
+                }
+            } catch (\Exception $e) {
+            }
+            // DoD text on edit
+            if (isset($_POST['definition_of_done'])) {
+                $this->container['ahvaz_pending_dod'] = trim((string) $_POST['definition_of_done']);
+            }
+            unset($values['definition_of_done']);
+        });
+
     }
 
     /**
@@ -157,6 +194,102 @@ class Plugin extends Base
      *  1) definition_of_done table (DefinitionOfDone plugin checklist — shown on task detail)
      *  2) tasks.definition_of_done column if present (legacy / Ahvaz)
      */
+
+    /**
+     * Force tasks.project_id from the create-form dropdown.
+     * Core TaskCreationController sets project_id from the URL before create().
+     */
+    public function forceTaskProjectFromForm($taskId)
+    {
+        $taskId = (int) $taskId;
+        if ($taskId <= 0) {
+            return false;
+        }
+
+        $formPid = 0;
+        if (isset($_POST['project_id']) && $_POST['project_id'] !== '') {
+            $formPid = (int) $_POST['project_id'];
+        }
+        if ($formPid <= 0) {
+            try {
+                $posted = $this->request->getValues();
+                if (!empty($posted['project_id'])) {
+                    $formPid = (int) $posted['project_id'];
+                }
+            } catch (\Exception $e) {
+            }
+        }
+        if ($formPid <= 0) {
+            try {
+                if (!empty($this->container['ahvaz_pending_project_id'])) {
+                    $formPid = (int) $this->container['ahvaz_pending_project_id'];
+                }
+            } catch (\Exception $e) {
+            }
+        }
+        if ($formPid <= 0) {
+            return false;
+        }
+
+        try {
+            $current = $this->db->table(\Kanboard\Model\TaskModel::TABLE)
+                ->eq('id', $taskId)
+                ->findOne();
+            if (!$current) {
+                return false;
+            }
+
+            $update = array();
+            if ((int) $current['project_id'] !== $formPid) {
+                $update['project_id'] = $formPid;
+            }
+
+            $colId = isset($_POST['column_id']) && $_POST['column_id'] !== ''
+                ? (int) $_POST['column_id']
+                : (int) ($current['column_id'] ?? 0);
+            $swId = isset($_POST['swimlane_id']) && $_POST['swimlane_id'] !== ''
+                ? (int) $_POST['swimlane_id']
+                : (int) ($current['swimlane_id'] ?? 0);
+
+            try {
+                $cols = $this->columnModel->getList($formPid);
+                if ($colId <= 0 || !isset($cols[$colId])) {
+                    foreach ($cols as $cid => $title) {
+                        if ($cid !== '' && (int) $cid > 0) {
+                            $colId = (int) $cid;
+                            break;
+                        }
+                    }
+                }
+                if ($colId > 0) {
+                    $update['column_id'] = $colId;
+                }
+                $sw = $this->swimlaneModel->getList($formPid, false, true);
+                if ($swId <= 0 || !isset($sw[$swId])) {
+                    foreach ($sw as $sid => $title) {
+                        if ($sid !== '' && (int) $sid > 0) {
+                            $swId = (int) $sid;
+                            break;
+                        }
+                    }
+                }
+                if ($swId > 0) {
+                    $update['swimlane_id'] = $swId;
+                }
+            } catch (\Exception $e) {
+            }
+
+            if (!empty($update)) {
+                return (bool) $this->db->table(\Kanboard\Model\TaskModel::TABLE)
+                    ->eq('id', $taskId)
+                    ->update($update);
+            }
+            return true;
+        } catch (\Exception $e) {
+            return false;
+        }
+    }
+
     public function persistDefinitionOfDone($taskId, $text)
     {
         $taskId = (int) $taskId;
@@ -276,6 +409,6 @@ class Plugin extends Base
     public function getPluginName() { return 'Ahvaz Task Fields'; }
     public function getPluginDescription() { return 'DoD + Reference + Departments + Form field visibility'; }
     public function getPluginAuthor() { return 'Ahvaz005 Team'; }
-    public function getPluginVersion() { return '1.2.8'; }
+    public function getPluginVersion() { return '1.3.1'; }
     public function getCompatibleVersion() { return '>=1.2.20'; }
 }

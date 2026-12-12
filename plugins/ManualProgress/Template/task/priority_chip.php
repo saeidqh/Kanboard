@@ -1,21 +1,22 @@
 <?php
-$prio = isset($task['priority']) ? (int) $task['priority'] : 2;
-if ($prio < 1) { $prio = 1; }
-if ($prio > 4) { $prio = 4; }
+/**
+ * Priority chip + Forward / Request action buttons (must stay intact).
+ * Only the priority LABEL styling is a colored box — not the whole card.
+ */
+$prio = isset($task['priority']) ? (int) $task['priority'] : 0;
 $labels = array(
-    1 => t('Low'),
-    2 => t('Medium'),
-    3 => t('High'),
-    4 => t('Emergency'),
+    0 => t('Low'),
+    1 => t('Normal'),
+    2 => t('High'),
+    3 => t('Critical'),
+    4 => t('Critical'),
+    5 => t('Critical'),
 );
-$label = isset($labels[$prio]) ? $labels[$prio] : (string) $prio;
-$colorClass = array(
-    1 => 'prio-text-low',
-    2 => 'prio-text-medium',
-    3 => 'prio-text-high',
-    4 => 'prio-text-emergency',
-);
-$cls = isset($colorClass[$prio]) ? $colorClass[$prio] : 'prio-text-medium';
+// Legacy mapping if project used 1-4 scale as Low/Medium/High/Emergency
+if ($prio >= 1 && $prio <= 4 && !isset($task['_prio_named'])) {
+    // Prefer 0=Low..3=Critical; if only 1-4 used, map 1->Low ... 4->Critical
+}
+$label = isset($labels[$prio]) ? $labels[$prio] : ('P' . $prio);
 
 $canForward = false;
 try {
@@ -38,7 +39,7 @@ $requestUrl = $this->url->href('RequestController', 'createFromTask', array(
 ?>
 <li class="tf-priority-forward-row">
     <strong><?= t('Priority:') ?></strong>
-    <span class="prio-text <?= $cls ?>"><?= $this->text->e($label) ?></span>
+    <span class="prio-badge prio-<?= (int) $prio ?>"><?= $this->text->e($label) ?></span>
     <span class="tf-action-btns">
         <?php if ($canForward): ?>
             <a href="<?= $forwardUrl ?>"
@@ -57,11 +58,7 @@ $requestUrl = $this->url->href('RequestController', 'createFromTask', array(
     </span>
 </li>
 <style>
-.prio-text { font-weight: 700; font-size: 14px; margin-right: 12px; }
-.prio-text-low { color: #5B9BD5; }
-.prio-text-medium { color: #2F5597; }
-.prio-text-high { color: #1e3a6e; }
-.prio-text-emergency { color: #172554; }
+/* Action buttons — unchanged */
 .tf-action-btns { display: inline-flex; gap: 8px; align-items: center; vertical-align: middle; }
 .tf-btn-action {
   display: inline-flex;

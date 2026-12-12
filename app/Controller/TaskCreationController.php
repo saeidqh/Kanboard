@@ -52,7 +52,15 @@ class TaskCreationController extends BaseController
     {
         $project = $this->getProject();
         $values = $this->request->getValues();
-        $values['project_id'] = $project['id'];
+        // Prefer project selected in the create form (POST body), not only the URL board project.
+        // Form action still contains ?project_id=URL for routing; $_POST['project_id'] is the dropdown.
+        $formProjectId = 0;
+        if (isset($_POST['project_id']) && (int) $_POST['project_id'] > 0) {
+            $formProjectId = (int) $_POST['project_id'];
+        } elseif (!empty($values['project_id'])) {
+            $formProjectId = (int) $values['project_id'];
+        }
+        $values['project_id'] = $formProjectId > 0 ? $formProjectId : (int) $project['id'];
         $files = $this->request->getFileInfo('files');
 
         $screenshot = null;
@@ -66,9 +74,9 @@ class TaskCreationController extends BaseController
         if (! $valid) {
             $this->flash->failure(t('Unable to create your task.'));
             $this->show($values, $screenshot, $files, $errors);
-        } elseif (! $this->helper->projectRole->canCreateTaskInColumn($project['id'], $values['column_id'])) {
+        } elseif (! $this->helper->projectRole->canCreateTaskInColumn($values['project_id'], $values['column_id'])) {
             $this->flash->failure(t('You cannot create tasks in this column.'));
-            $this->response->redirect($this->helper->url->to('BoardViewController', 'show', array('project_id' => $project['id'])), true);
+            $this->response->redirect($this->helper->url->to('BoardViewController', 'show', array('project_id' => $values['project_id'])), true);
         } else {
             $task_id = $this->taskCreationModel->create($values);
             if ($task_id === 0) {
@@ -160,7 +168,7 @@ class TaskCreationController extends BaseController
                 'another_task' => 1,
             ));
         } else {
-            $this->response->redirect($this->helper->url->to('BoardViewController', 'show', array('project_id' => $project['id'])), true);
+            $this->response->redirect($this->helper->url->to('BoardViewController', 'show', array('project_id' => !empty($values['project_id']) ? $values['project_id'] : $project['id'])), true);
         }
     }
 
