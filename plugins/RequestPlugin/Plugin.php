@@ -18,6 +18,7 @@ class Plugin extends Base
 
         $this->route->addRoute('/requests', 'RequestController', 'index', 'RequestPlugin');
         $this->route->addRoute('/requests/inbox', 'RequestController', 'inbox', 'RequestPlugin');
+        $this->route->addRoute('/requests/archive', 'RequestController', 'archive', 'RequestPlugin');
         $this->route->addRoute('/requests/sent', 'RequestController', 'sent', 'RequestPlugin');
         $this->route->addRoute('/requests/all', 'RequestController', 'all', 'RequestPlugin');
         $this->route->addRoute('/requests/create', 'RequestController', 'create', 'RequestPlugin');

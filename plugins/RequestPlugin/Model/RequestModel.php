@@ -89,6 +89,14 @@ class RequestModel extends Base
             'priority' => isset($values['priority']) ? (int) $values['priority'] : 2,
             'score_total' => isset($values['score_total']) ? $values['score_total'] : null,
             'external_reference' => !empty($values['external_reference']) ? $values['external_reference'] : null,
+            'doc_subtype' => !empty($values['doc_subtype']) ? $values['doc_subtype'] : null,
+            'document_type_id' => !empty($values['document_type_id']) ? (int)$values['document_type_id'] : null,
+            'area_id' => !empty($values['area_id']) ? (int)$values['area_id'] : null,
+            'discipline_id' => !empty($values['discipline_id']) ? (int)$values['discipline_id'] : null,
+            'department_id' => !empty($values['department_id']) ? (int)$values['department_id'] : null,
+            'man_hours' => (isset($values['man_hours']) && $values['man_hours'] !== '') ? $values['man_hours'] : null,
+            'start_date' => !empty($values['start_date']) ? $values['start_date'] : null,
+
             'status' => self::STATUS_SUBMITTED,
             'due_date' => !empty($values['due_date']) ? $values['due_date'] : null,
             'needed_by' => !empty($values['needed_by']) ? $values['needed_by'] : null,
@@ -184,7 +192,68 @@ class RequestModel extends Base
         if ($ctx && !empty($ctx['mode']) && $ctx['mode'] === 'role' && !empty($ctx['project_id'])) {
             $q->eq('project_id', (int) $ctx['project_id']);
         }
+        // Active outbound only — finished items live in Archive
+        $q->neq('status', self::STATUS_COMPLETED)
+            ->neq('status', self::STATUS_CANCELLED)
+            ->neq('status', self::STATUS_REJECTED);
         return $q->desc('updated_at')->findAll();
+    }
+
+    /**
+     * Archive = completed / rejected / cancelled related to me
+     * (requester, assignee, current holder, or I forwarded it).
+     */
+    public function getArchiveForContext($userId, array $ctx = null)
+    {
+        $userId = (int) $userId;
+        if ($userId <= 0) {
+            return array();
+        }
+
+        $relatedIds = array();
+        try {
+            $hist = $this->db->table('request_history')
+                ->eq('user_id', $userId)
+                ->findAllByColumn('request_id');
+            if (is_array($hist)) {
+                $relatedIds = array_merge($relatedIds, array_map('intval', $hist));
+            }
+        } catch (\Exception $e) {
+        }
+        $relatedIds = array_merge($relatedIds, $this->getRequestIdsForwardedBy($userId));
+        $relatedIds = array_values(array_unique(array_filter($relatedIds)));
+
+        try {
+            $rows = $this->db->table(self::TABLE)
+                ->in('status', array(
+                    self::STATUS_COMPLETED,
+                    self::STATUS_CANCELLED,
+                    self::STATUS_REJECTED,
+                ))
+                ->desc('updated_at')
+                ->findAll();
+        } catch (\Exception $e) {
+            return array();
+        }
+
+        $out = array();
+        foreach ($rows as $r) {
+            $rid = (int) $r['id'];
+            $mine = ((int) $r['requester_id'] === $userId)
+                || ((int) $r['assignee_id'] === $userId)
+                || ((int) $r['current_holder_id'] === $userId)
+                || in_array($rid, $relatedIds, true);
+            if (!$mine) {
+                continue;
+            }
+            if ($ctx && !empty($ctx['mode']) && $ctx['mode'] === 'role' && !empty($ctx['project_id'])) {
+                if ((int) $r['project_id'] !== (int) $ctx['project_id']) {
+                    continue;
+                }
+            }
+            $out[] = $r;
+        }
+        return $out;
     }
 
     /**

@@ -45,23 +45,27 @@
 .er-bar { height:10px; background:#e2e8f0; border-radius:999px; overflow:hidden; }
 .er-bar span { display:block; height:100%; background:linear-gradient(90deg,#2563eb,#60a5fa); border-radius:999px; }
 
-/* Smart Messages — Persian RTL */
-.er-smart-rtl {
-    direction: rtl;
-    text-align: right;
-    font-family: Tahoma, "Segoe UI", "IranSans", "Vazirmatn", sans-serif;
+/* Smart Messages — English LTR */
+.er-smart-rtl,
+.er-smart-ltr {
+    direction: ltr !important;
+    text-align: left !important;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 .er-smart-summary { margin-top: 8px; }
 .er-smart-hint {
     color: #607d8b;
     font-size: 13px;
     margin: 0 0 14px;
-    line-height: 1.7;
+    line-height: 1.6;
+    text-align: left !important;
+    direction: ltr !important;
 }
 .er-smart-empty {
     padding: 16px;
     border-radius: 10px;
-    text-align: right;
+    text-align: left !important;
+    direction: ltr !important;
 }
 .er-smart-messages {
     display: flex;
@@ -76,7 +80,8 @@
     padding: 12px 14px;
     border-radius: 10px;
     border: 1px solid #e2e8f0;
-    text-align: right;
+    text-align: left !important;
+    direction: ltr !important;
 }
 .er-smart-danger {
     background: #fdecea;
@@ -99,9 +104,10 @@
 .er-smart-text {
     font-size: 14px;
     color: #212121;
-    line-height: 1.85;
-    direction: rtl;
-    unicode-bidi: plaintext;
+    line-height: 1.6;
+    direction: ltr !important;
+    text-align: left !important;
+    unicode-bidi: normal;
 }
 .er-smart-meta {
     margin-top: 6px;

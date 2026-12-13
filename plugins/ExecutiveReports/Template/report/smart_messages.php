@@ -17,33 +17,33 @@
     'filter_action' => 'smartMessages',
 )) ?>
 
-<div class="er-smart-rtl" dir="rtl" lang="fa">
+<div class="er-smart-ltr" dir="ltr" lang="en">
     <div class="er-summary er-smart-summary">
         <div class="er-box er-box-total">
             <div class="er-box-val"><?= (int)$summary['total'] ?></div>
-            <div class="er-box-lbl">کل پیام‌ها</div>
+            <div class="er-box-lbl">Total</div>
         </div>
         <div class="er-box er-box-overdue">
             <div class="er-box-val"><?= (int)$summary['danger'] ?></div>
-            <div class="er-box-lbl">بحرانی</div>
+            <div class="er-box-lbl">Critical</div>
         </div>
         <div class="er-box" style="background:linear-gradient(135deg,#f9a825,#f57f17);color:#212121;">
             <div class="er-box-val"><?= (int)$summary['warning'] ?></div>
-            <div class="er-box-lbl">هشدار</div>
+            <div class="er-box-lbl">Warning</div>
         </div>
         <div class="er-box er-box-open">
             <div class="er-box-val"><?= (int)$summary['info'] ?></div>
-            <div class="er-box-lbl">اطلاع</div>
+            <div class="er-box-lbl">Info</div>
         </div>
     </div>
 
     <p class="er-smart-hint">
-        پیام‌ها بر اساس اولویت مرتب شده‌اند. برای مدیر: ابتدا موارد <strong>بحرانی</strong> را ببینید.
+        Messages are sorted by priority. Managers should review <strong>Critical</strong> items first.
     </p>
 
     <?php if (empty($alerts)): ?>
         <div class="alert alert-success er-smart-empty">
-            در محدوده فیلتر فعلی پیام هوشمندی ثبت نشده است.
+            No smart messages for the current filters.
         </div>
     <?php else: ?>
         <div class="er-smart-messages">

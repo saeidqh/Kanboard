@@ -10,7 +10,7 @@ use Kanboard\Core\Base;
  *   level: danger|warning|info
  *   priority: int (lower = higher priority)
  *   code: unique rule code
- *   message: Persian text for managers
+ *   message: English text for managers
  *   task_id / owner_id / department optional
  */
 class SmartAlertEngine extends Base
@@ -111,7 +111,7 @@ class SmartAlertEngine extends Base
                 'owner_name' => $person,
                 'department' => $dept,
                 'title' => $title,
-                'message' => 'تأخیر در تحویل: تسک «' . $title . '» مربوط به «' . $person . '» در دپارتمان «' . $dept . '» به مدت ' . $days . ' روز از موعد گذشته است.',
+                'message' => 'Overdue: "' . $title . '" — ' . $person . ' (' . $dept . ') — late by ' . $days . ' day(s).',
             );
         }
         return $out;
@@ -150,7 +150,7 @@ class SmartAlertEngine extends Base
                 'owner_name' => $person,
                 'department' => $dept,
                 'title' => $title,
-                'message' => 'در معرض خطر: تسک «' . $title . '» نزد «' . $person . '» («' . $dept . '») تا ' . (int) $remain . ' روز دیگر موعد دارد ولی پیشرفت فقط ' . $prog . '٪ است.',
+                'message' => 'At risk: "' . $title . '" — ' . $person . ' (' . $dept . ') — due in ' . (int) $remain . ' day(s), progress ' . $prog . '%.',
             );
         }
         return $out;
@@ -179,7 +179,7 @@ class SmartAlertEngine extends Base
                 'owner_name' => $person,
                 'department' => $dept,
                 'title' => $title,
-                'message' => 'ریکوئست باز: روی تسک «' . $title . '» («' . $person . '» / «' . $dept . '») هنوز ' . $n . ' ریکوئست به نتیجه نرسیده است (وضعیت: ' . $statuses . ').',
+                'message' => 'Open requests: "' . $title . '" — ' . $person . ' / ' . $dept . ' — ' . $n . ' request(s) still open [' . $statuses . '].',
             );
         }
         return $out;
@@ -212,7 +212,7 @@ class SmartAlertEngine extends Base
                 'owner_name' => $person,
                 'department' => $dept,
                 'title' => $title,
-                'message' => 'در انتظار تأیید پیشرفت: تسک «' . $title . '» — «' . $person . '» («' . $dept . '») پیشرفت خوداظهاری ' . $manual . '٪ زده ولی Accept هنوز ' . $accLabel . ' است.',
+                'message' => 'Progress waiting for accept: "' . $title . '" — ' . $person . ' (' . $dept . ') — self ' . $manual . '% / accepted ' . $accLabel . '.',
             );
         }
         return $out;
@@ -254,7 +254,7 @@ class SmartAlertEngine extends Base
                 'owner_name' => $h['person'],
                 'department' => $h['dept'],
                 'title' => '',
-                'message' => 'تجمیع تأخیر: «' . $h['person'] . '» در دپارتمان «' . $h['dept'] . '» هم‌اکنون ' . $h['count'] . ' تسک عقب‌افتاده دارد. نیاز به پیگیری فوری مدیر است.',
+                'message' => 'Overdue backlog: "' . $h['person'] . '" in department "' . $h['dept'] . '" currently has ' . $h['count'] . ' overdue task(s). Manager follow-up needed.',
             );
         }
         return $out;
@@ -298,7 +298,7 @@ class SmartAlertEngine extends Base
                 'owner_name' => $h['person'],
                 'department' => $h['dept'],
                 'title' => '',
-                'message' => 'فشار موعد: «' . $h['person'] . '» («' . $h['dept'] . '») حداقل ' . $h['count'] . ' تسک با موعد امروز یا گذشتهٔ باز دارد.',
+                'message' => 'Due pressure: "' . $h['person'] . '" (' . $h['dept'] . ') has at least ' . $h['count'] . ' open task(s) due today or already past due.',
             );
         }
         return $out;

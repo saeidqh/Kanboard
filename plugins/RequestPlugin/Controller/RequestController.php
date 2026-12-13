@@ -73,6 +73,42 @@ class RequestController extends BaseController
         return $this->inbox();
     }
 
+    public function archive()
+    {
+        $userId = $this->userSession->getId();
+        $ctx = array('mode' => 'all');
+        try {
+            $ctx = $this->helper->hierarchicalRoleHelper->getActiveContext();
+        } catch (\Exception $e) {
+            $ctx = array('mode' => 'all');
+        }
+
+        $archive = $this->requestModel->enrichList($this->requestModel->getArchiveForContext($userId, $ctx));
+        $filtersArchive = array(
+            'q' => $this->request->getStringParam('aq', ''),
+            'type' => $this->request->getStringParam('atype', ''),
+            'status' => $this->request->getStringParam('astatus', ''),
+            'priority' => $this->request->getStringParam('apriority', ''),
+        );
+        $archive = $this->requestModel->filterRequests($archive, $filtersArchive);
+
+        $types = array();
+        try {
+            $types = $this->requestTypeModel->getActiveTypes();
+        } catch (\Exception $e) {
+        }
+
+        $this->response->html($this->helper->layout->app('RequestPlugin:request/archive', array(
+            'title' => 'Archive',
+            'tab' => 'archive',
+            'archive' => $archive,
+            'types' => $types,
+            'statuses' => \Kanboard\Plugin\RequestPlugin\Model\RequestModel::getStatuses(),
+            'priorities' => \Kanboard\Plugin\RequestPlugin\Model\RequestModel::getPriorities(),
+            'filters_archive' => $filtersArchive,
+        )));
+    }
+
     public function all()
     {
         $userId = $this->userSession->getId();
@@ -172,6 +208,23 @@ class RequestController extends BaseController
             $values['project_id'] = $projectId;
         }
 
+        $lookups = array(
+            'document_types' => array(),
+            'areas' => array(),
+            'disciplines' => array(),
+            'departments' => array(),
+        );
+        if ($typeCode === 'document') {
+            try {
+                $lm = new \Kanboard\Plugin\RequestPlugin\Model\RequestLookupModel($this->container);
+                $lookups['document_types'] = $lm->getDocumentTypes();
+                $lookups['areas'] = $lm->getAreas();
+                $lookups['disciplines'] = $lm->getDisciplines();
+                $lookups['departments'] = $lm->getDepartments($projectId ?: 0);
+            } catch (\Exception $e) {
+            }
+        }
+
         $params = array(
             'title' => $type['title'],
             'type' => $type,
@@ -183,6 +236,10 @@ class RequestController extends BaseController
             'errors' => array(),
             'source_task_id' => $sourceTaskId,
             'fixed_project_id' => $lockProject ? $projectId : 0,
+            'document_types' => $lookups['document_types'],
+            'areas' => $lookups['areas'],
+            'disciplines' => $lookups['disciplines'],
+            'departments' => $lookups['departments'],
         );
 
         // Always render fragment for modal (Kanboard AJAX or ?modal=1)
@@ -295,7 +352,7 @@ public function save()
             if (!empty($values['initial_comment'])) {
                 $this->requestCommentModel->create($id, $userId, $values['initial_comment']);
             }
-            // Attachment (max 10MB)
+            // Attachment (max 20MB)
             if (!empty($_FILES['attachment']) && is_uploaded_file($_FILES['attachment']['tmp_name'])) {
                 $file = $_FILES['attachment'];
                 $max = \Kanboard\Plugin\RequestPlugin\Model\RequestAttachmentModel::MAX_SIZE;
@@ -764,6 +821,8 @@ public function save()
             if (empty($targets) && $projectId) {
                 $targets = $h->getRequestableRoleTargets($userId, null);
             }
+            // Request-only: L3/L4 same-department peers
+            $targets = $this->appendSameDepartmentLevelPeers($targets, $userId, $projectId ? (int) $projectId : null);
             return $targets;
         } catch (\Exception $e) {
             return array();
@@ -781,6 +840,7 @@ public function save()
             if (empty($targets)) {
                 $targets = $h->getRequestableRoleTargets((int) $userId, null);
             }
+            $targets = $this->appendSameDepartmentLevelPeers($targets, (int) $userId, (int) $projectId);
             if ($requestType) {
                 $targets = $this->appendDccTargetForDocument($targets, (int) $userId, $requestType);
             }
@@ -843,6 +903,114 @@ public function save()
      * If sender/forwarder has org level 2 or 3, also allow target role DCC (role_id = 164)
      * in addition to normal upward hierarchy targets.
      */
+
+    /**
+     * Request-only rule (NOT used by Task Forward/Assign):
+     * If the actor has a role at level 3 or 4 with department_id set,
+     * also allow OTHER roles at the same level + same department_id
+     * (same project when filtered). Light query per actor role context.
+     */
+    protected function appendSameDepartmentLevelPeers(array $targets, $userId, $onlyFromProjectId = null)
+    {
+        $userId = (int) $userId;
+        if ($userId <= 0) {
+            return $targets;
+        }
+
+        try {
+            // All role assignments for this user
+            $assignments = $this->db->table('plugin_hierarchical_role_users')
+                ->eq('user_id', $userId)
+                ->findAll();
+            if (empty($assignments)) {
+                return $targets;
+            }
+
+            $existingRoleIds = array();
+            foreach ($targets as $t) {
+                if (!empty($t['role_id'])) {
+                    $existingRoleIds[(int) $t['role_id']] = true;
+                }
+            }
+
+            $roleModel = new \Kanboard\Plugin\HierarchicalRoles\Model\HierarchicalRoleModel($this->container);
+            $roleUserModel = new \Kanboard\Plugin\HierarchicalRoles\Model\HierarchicalRoleUserModel($this->container);
+
+            foreach ($assignments as $asg) {
+                $myRoleId = (int) $asg['role_id'];
+                $projectId = (int) $asg['project_id'];
+                if ($onlyFromProjectId && $projectId !== (int) $onlyFromProjectId) {
+                    continue;
+                }
+                $role = $roleModel->getById($myRoleId);
+                if (!$role) {
+                    continue;
+                }
+                $level = isset($role['level']) ? (int) $role['level'] : 0;
+                if ($level !== 3 && $level !== 4) {
+                    continue;
+                }
+                $deptId = !empty($role['department_id']) ? (int) $role['department_id'] : 0;
+                if ($deptId <= 0) {
+                    continue;
+                }
+
+                // One indexed query: same project + level + department, exclude self
+                $peers = $this->db->table('plugin_hierarchical_roles')
+                    ->eq('project_id', $projectId)
+                    ->eq('level', $level)
+                    ->eq('department_id', $deptId)
+                    ->neq('id', $myRoleId)
+                    ->findAll();
+
+                foreach ($peers as $peer) {
+                    $rid = (int) $peer['id'];
+                    if (isset($existingRoleIds[$rid])) {
+                        continue;
+                    }
+                    $existingRoleIds[$rid] = true;
+
+                    $userIds = array();
+                    try {
+                        $userIds = $roleUserModel->getUsersByRole($rid);
+                    } catch (\Exception $e) {
+                        $userIds = array();
+                    }
+                    $users = array();
+                    foreach ($userIds as $uid) {
+                        $uid = (int) $uid;
+                        $u = $this->userModel->getById($uid);
+                        if ($u && !empty($u['is_active'])) {
+                            $users[$uid] = !empty($u['name']) ? $u['name'] : $u['username'];
+                        }
+                    }
+
+                    $projectName = '';
+                    if ($projectId > 0) {
+                        $pr = $this->projectModel->getById($projectId);
+                        $projectName = $pr ? $pr['name'] : ('#' . $projectId);
+                    }
+
+                    $key = $projectId . ':' . $rid;
+                    $targets[$key] = array(
+                        'role_id' => $rid,
+                        'project_id' => $projectId,
+                        'title' => $peer['title'],
+                        'label' => $peer['title'],
+                        'is_vacant' => empty($users),
+                        'users' => $users,
+                        'level' => $level,
+                        'department_id' => $deptId,
+                    );
+                }
+            }
+        } catch (\Exception $e) {
+            // keep base targets
+        }
+
+        return $targets;
+    }
+
     const DCC_ROLE_ID = 164;
 
     protected function appendDccTargetForDocument(array $targets, $userId, $typeCode)

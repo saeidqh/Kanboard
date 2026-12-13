@@ -1,0 +1,25 @@
+/* Floating searchable panel only — no permanent search above selects */
+.sd-float .sd-item {
+  padding: 9px 12px;
+  font-size: 13px;
+  cursor: pointer;
+  color: #0f172a;
+  line-height: 1.35;
+}
+.sd-float .sd-item:hover,
+.sd-float .sd-item:focus {
+  background: #dbeafe;
+  color: #1e40af;
+}
+.sd-float .sd-item.is-selected {
+  background: #f1f5f9;
+}
+.sd-float .sd-empty {
+  padding: 14px;
+  text-align: center;
+  color: #64748b;
+  font-size: 12px;
+}
+.sd-float-search:focus {
+  background: #f8fafc;
+}
