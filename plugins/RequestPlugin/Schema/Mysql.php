@@ -2,7 +2,7 @@
 
 namespace Kanboard\Plugin\RequestPlugin\Schema;
 
-const VERSION = 6;
+const VERSION = 4;
 
 function version_1($pdo)
 {
@@ -217,104 +217,5 @@ function version_4($pdo)
     // Rename Issue Request → Issue Register
     try {
         $pdo->exec("UPDATE request_types SET title = 'Issue Register', description = 'Issue register with multi-factor impact scoring' WHERE code = 'issue'");
-    } catch (Exception $e) {}
-}
-
-
-function version_5($pdo)
-{
-    $updates = array(
-        array('document', 'Document/Activity Change Request', 'Request for additional removal/change of document/Activity related to WBS'),
-        array('technical', 'Technical Request', 'Request for any technical information'),
-        array('issue', 'Issue Register', 'Register for issue/problem that affect any activity'),
-    );
-    foreach ($updates as $u) {
-        try {
-            $pdo->exec(sprintf(
-                "UPDATE request_types SET title = %s, description = %s WHERE code = %s",
-                $pdo->quote($u[1]), $pdo->quote($u[2]), $pdo->quote($u[0])
-            ));
-        } catch (Exception $e) {}
-    }
-}
-
-
-
-
-function version_6($pdo)
-{
-    $pdo->exec("
-        CREATE TABLE IF NOT EXISTS request_document_types (
-            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
-            name VARCHAR(120) NOT NULL,
-            sort_order INT NOT NULL DEFAULT 0,
-            is_active TINYINT(1) NOT NULL DEFAULT 1,
-            PRIMARY KEY (id),
-            UNIQUE KEY uk_name (name)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-    ");
-    $pdo->exec("
-        CREATE TABLE IF NOT EXISTS request_areas (
-            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
-            name VARCHAR(120) NOT NULL,
-            sort_order INT NOT NULL DEFAULT 0,
-            is_active TINYINT(1) NOT NULL DEFAULT 1,
-            PRIMARY KEY (id),
-            UNIQUE KEY uk_name (name)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-    ");
-    $pdo->exec("
-        CREATE TABLE IF NOT EXISTS request_disciplines (
-            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
-            name VARCHAR(120) NOT NULL,
-            sort_order INT NOT NULL DEFAULT 0,
-            is_active TINYINT(1) NOT NULL DEFAULT 1,
-            PRIMARY KEY (id),
-            UNIQUE KEY uk_name (name)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-    ");
-
-    $addCol = function ($table, $col, $def) use ($pdo) {
-        try {
-            $st = $pdo->query("SHOW COLUMNS FROM `$table` LIKE " . $pdo->quote($col));
-            if ($st && !$st->fetch()) {
-                $pdo->exec("ALTER TABLE `$table` ADD COLUMN `$col` $def");
-            }
-        } catch (Exception $e) {
-        }
-    };
-
-    $addCol('requests', 'doc_subtype', "VARCHAR(32) NULL DEFAULT NULL");
-    $addCol('requests', 'document_type_id', "INT UNSIGNED NULL DEFAULT NULL");
-    $addCol('requests', 'area_id', "INT UNSIGNED NULL DEFAULT NULL");
-    $addCol('requests', 'discipline_id', "INT UNSIGNED NULL DEFAULT NULL");
-    $addCol('requests', 'department_id', "INT UNSIGNED NULL DEFAULT NULL");
-    $addCol('requests', 'man_hours', "DECIMAL(10,2) NULL DEFAULT NULL");
-    $addCol('requests', 'start_date', "DATE NULL DEFAULT NULL");
-    $addCol('requests', 'external_reference', "VARCHAR(255) NULL DEFAULT NULL");
-
-    // Seed sample lookup values (safe IGNORE)
-    foreach (array('Procedure', 'Drawing', 'Report', 'Policy', 'Specification', 'Other') as $i => $name) {
-        $pdo->exec(sprintf(
-            "INSERT IGNORE INTO request_document_types (name, sort_order, is_active) VALUES (%s, %d, 1)",
-            $pdo->quote($name), ($i + 1) * 10
-        ));
-    }
-    foreach (array('Site', 'Office', 'Plant', 'Camp', 'Other') as $i => $name) {
-        $pdo->exec(sprintf(
-            "INSERT IGNORE INTO request_areas (name, sort_order, is_active) VALUES (%s, %d, 1)",
-            $pdo->quote($name), ($i + 1) * 10
-        ));
-    }
-    foreach (array('Civil', 'Electrical', 'Mechanical', 'Piping', 'Instrumentation', 'HSE', 'Other') as $i => $name) {
-        $pdo->exec(sprintf(
-            "INSERT IGNORE INTO request_disciplines (name, sort_order, is_active) VALUES (%s, %d, 1)",
-            $pdo->quote($name), ($i + 1) * 10
-        ));
-    }
-
-    // Document type label
-    try {
-        $pdo->exec("UPDATE request_types SET title = 'Document/Activity Change Request', description = 'Request for additional removal/change of document/Activity related to WBS' WHERE code = 'document'");
     } catch (Exception $e) {}
 }

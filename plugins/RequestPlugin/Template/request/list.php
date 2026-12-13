@@ -16,37 +16,32 @@ function req_h($v) {
 ?>
 <div class="page-header req-page-header">
     <h2><i class="fa fa-exchange"></i> <?= t('Requests') ?></h2>
-    <ul class="req-header-actions">
+    <ul>
         <li>
-            <a class="req-btn req-btn-archive" href="<?= $this->url->href('RequestController', 'archive', array('plugin' => 'RequestPlugin')) ?>">
-                <i class="fa fa-archive"></i> Archive
-            </a>
-        </li>
-        <li>
-            <?= $this->modal->large('plus', 'New Request', 'RequestController', 'create', array('plugin' => 'RequestPlugin')) ?>
+            <?= $this->modal->large('plus', t('New Request'), 'RequestController', 'create', array('plugin' => 'RequestPlugin')) ?>
         </li>
     </ul>
 </div>
 
 <?php if (!$isAll): ?>
-<div class="req-dashboard req-dashboard-dual">
+<div class="req-dashboard">
 
     <div class="req-dash-col req-dash-inbox">
         <div class="req-dash-head req-dash-head-inbox">
             <h3><i class="fa fa-inbox"></i> <?= t('Inbox') ?></h3>
             <span class="req-dash-count"><?= count($inbox) ?></span>
         </div>
+
+        <!-- SEARCH INBOX: always visible under blue header -->
         <div class="req-search-wrap req-search-wrap-inbox">
-            <form method="get" action="?" class="req-search-form">
-                <input type="hidden" name="controller" value="RequestController">
-                <input type="hidden" name="action" value="inbox">
-                <input type="hidden" name="plugin" value="RequestPlugin">
+            <form method="get" action="<?= $listBase ?>" class="req-search-form">
                 <div class="req-search-row">
                     <input type="search" name="iq" class="req-search-input" value="<?= req_h($fi['q'] ?? '') ?>" placeholder="<?= t('Search inbox…') ?>">
                     <select name="itype" class="req-search-select">
                         <option value=""><?= t('Type') ?></option>
                         <?php foreach ($types as $t): ?>
-                            <option value="<?= req_h($t['code']) ?>" <?= (!empty($fi['type']) && $fi['type'] === $t['code']) ? 'selected' : '' ?>><?= req_h($t['title']) ?></option>
+                            <?php $title = ($t['code'] === 'issue') ? t('Issue Register') : $t['title']; ?>
+                            <option value="<?= req_h($t['code']) ?>" <?= (!empty($fi['type']) && $fi['type'] === $t['code']) ? 'selected' : '' ?>><?= req_h($title) ?></option>
                         <?php endforeach; ?>
                     </select>
                     <select name="istatus" class="req-search-select">
@@ -69,6 +64,7 @@ function req_h($v) {
                 </div>
             </form>
         </div>
+
         <div class="req-dash-body">
             <?php if (empty($inbox)): ?>
                 <div class="req-empty"><?= t('No incoming requests.') ?></div>
@@ -110,17 +106,17 @@ function req_h($v) {
             <h3><i class="fa fa-paper-plane"></i> <?= t('Sent') ?></h3>
             <span class="req-dash-count"><?= count($sent) ?></span>
         </div>
+
+        <!-- SEARCH SENT: always visible under green header -->
         <div class="req-search-wrap req-search-wrap-sent">
-            <form method="get" action="?" class="req-search-form">
-                <input type="hidden" name="controller" value="RequestController">
-                <input type="hidden" name="action" value="inbox">
-                <input type="hidden" name="plugin" value="RequestPlugin">
+            <form method="get" action="<?= $listBase ?>" class="req-search-form">
                 <div class="req-search-row">
                     <input type="search" name="sq" class="req-search-input" value="<?= req_h($fs['q'] ?? '') ?>" placeholder="<?= t('Search sent…') ?>">
                     <select name="stype" class="req-search-select">
                         <option value=""><?= t('Type') ?></option>
                         <?php foreach ($types as $t): ?>
-                            <option value="<?= req_h($t['code']) ?>" <?= (!empty($fs['type']) && $fs['type'] === $t['code']) ? 'selected' : '' ?>><?= req_h($t['title']) ?></option>
+                            <?php $title = ($t['code'] === 'issue') ? t('Issue Register') : $t['title']; ?>
+                            <option value="<?= req_h($t['code']) ?>" <?= (!empty($fs['type']) && $fs['type'] === $t['code']) ? 'selected' : '' ?>><?= req_h($title) ?></option>
                         <?php endforeach; ?>
                     </select>
                     <select name="sstatus" class="req-search-select">
@@ -143,6 +139,7 @@ function req_h($v) {
                 </div>
             </form>
         </div>
+
         <div class="req-dash-body">
             <?php if (empty($sent)): ?>
                 <div class="req-empty"><?= t('No sent or forwarded requests.') ?></div>

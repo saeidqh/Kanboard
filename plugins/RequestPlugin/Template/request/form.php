@@ -8,7 +8,6 @@ $fixedProjectId = !empty($fixed_project_id) ? (int)$fixed_project_id : 0;
 $code = $type['code'];
 $errors = isset($errors) ? $errors : array();
 $values = isset($values) ? $values : array();
-$projects = isset($projects) ? $projects : array();
 ?>
 <div class="req-modal req-form-modal">
     <div class="req-modal-header req-header-<?= $this->text->e($code) ?>">
@@ -142,103 +141,18 @@ $projects = isset($projects) ? $projects : array();
                 <div class="form-group"><label><?= t('Business justification') ?></label><textarea name="extra_justification" rows="3"></textarea></div>
             </div>
         </section>
-        <?php elseif ($code === 'document'):
-            $docTypes = isset($document_types) ? $document_types : array();
-            $areas = isset($areas) ? $areas : array();
-            $disciplines = isset($disciplines) ? $disciplines : array();
-            $departments = isset($departments) ? $departments : array();
-            $docSubtype = isset($values['doc_subtype']) ? $values['doc_subtype'] : 'document';
-        ?>
-        <section class="req-section req-doc-branch">
-            <div class="req-section-title"><i class="fa fa-random"></i> Request branch</div>
-            <div class="req-section-body">
-                <div class="req-mode-switch">
-                    <label class="req-mode-opt">
-                        <input type="radio" name="doc_subtype" value="document" <?= $docSubtype !== 'non_document' ? 'checked' : '' ?> class="req-doc-subtype">
-                        <span>Document request</span>
-                    </label>
-                    <label class="req-mode-opt">
-                        <input type="radio" name="doc_subtype" value="non_document" <?= $docSubtype === 'non_document' ? 'checked' : '' ?> class="req-doc-subtype">
-                        <span>Non-document</span>
-                    </label>
-                </div>
-            </div>
-        </section>
-
-        <section class="req-section req-doc-only">
-            <div class="req-section-title"><i class="fa fa-book"></i> Document / Activity details</div>
+        <?php elseif ($code === 'document'): ?>
+        <section class="req-section">
+            <div class="req-section-title"><i class="fa fa-book"></i> <?= t('Document details') ?></div>
             <div class="req-section-body req-row-2">
-                <div class="form-group">
-                    <label>Document type</label>
-                    <select name="document_type_id">
-                        <option value="">— Select —</option>
-                        <?php foreach ($docTypes as $row): ?>
-                            <option value="<?= (int)$row['id'] ?>" <?= (!empty($values['document_type_id']) && (int)$values['document_type_id'] === (int)$row['id']) ? 'selected' : '' ?>><?= $this->text->e($row['name']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                <div class="form-group"><label><?= t('Document type') ?></label>
+                    <select name="extra_doc_type"><option>Procedure</option><option>Drawing</option><option>Report</option><option>Policy</option><option>Other</option></select>
                 </div>
-                <div class="form-group">
-                    <label>Area</label>
-                    <select name="area_id">
-                        <option value="">— Select —</option>
-                        <?php foreach ($areas as $row): ?>
-                            <option value="<?= (int)$row['id'] ?>" <?= (!empty($values['area_id']) && (int)$values['area_id'] === (int)$row['id']) ? 'selected' : '' ?>><?= $this->text->e($row['name']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>Discipline</label>
-                    <select name="discipline_id">
-                        <option value="">— Select —</option>
-                        <?php foreach ($disciplines as $row): ?>
-                            <option value="<?= (int)$row['id'] ?>" <?= (!empty($values['discipline_id']) && (int)$values['discipline_id'] === (int)$row['id']) ? 'selected' : '' ?>><?= $this->text->e($row['name']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>Man-hours</label>
-                    <input type="number" name="man_hours" min="0" step="0.5" placeholder="e.g. 8"
-                           value="<?= isset($values['man_hours']) ? $this->text->e($values['man_hours']) : '' ?>">
+                <div class="form-group"><label><?= t('Action needed') ?></label>
+                    <select name="extra_doc_action"><option>Create</option><option>Review</option><option>Approve</option><option>Revise</option></select>
                 </div>
             </div>
         </section>
-
-        <section class="req-section req-doc-common">
-            <div class="req-section-title"><i class="fa fa-sitemap"></i> Organization & schedule</div>
-            <div class="req-section-body req-row-2">
-                <?php if (!$fixedProjectId): ?>
-                <div class="form-group">
-                    <label>Project</label>
-                    <select name="project_id" id="req-doc-project">
-                        <option value="">— Select project —</option>
-                        <?php foreach ($projects as $pr): ?>
-                            <option value="<?= (int)$pr['id'] ?>" <?= (!empty($values['project_id']) && (int)$values['project_id'] === (int)$pr['id']) ? 'selected' : '' ?>><?= $this->text->e($pr['name']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <?php endif; ?>
-                <div class="form-group">
-                    <label>Department</label>
-                    <select name="department_id">
-                        <option value="">— Select —</option>
-                        <?php foreach ($departments as $row): ?>
-                            <option value="<?= (int)$row['id'] ?>" data-project="<?= (int)$row['project_id'] ?>" <?= (!empty($values['department_id']) && (int)$values['department_id'] === (int)$row['id']) ? 'selected' : '' ?>><?= $this->text->e($row['name']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>Start date (Jalali)</label>
-                    <input type="text" name="start_date" class="form-date" placeholder="Select date"
-                           value="<?= isset($values['start_date']) ? $this->text->e($values['start_date']) : '' ?>">
-                </div>
-                <div class="form-group">
-                    <label>Due date (Jalali)</label>
-                    <input type="text" name="due_date" class="form-date" placeholder="Select date"
-                           value="<?= isset($values['due_date']) ? $this->text->e($values['due_date']) : '' ?>">
-                </div>
-            </div>
-        </section>
-
         <?php elseif ($code === 'technical'): ?>
         <section class="req-section">
             <div class="req-section-title"><i class="fa fa-cogs"></i> <?= t('Technical details') ?></div>
@@ -316,7 +230,7 @@ $projects = isset($projects) ? $projects : array();
             <div class="req-section-title"><i class="fa fa-paperclip"></i> <?= t('Attachment & comment') ?></div>
             <div class="req-section-body">
                 <div class="form-group">
-                    <label><?= t('Attachment') ?> <small class="req-muted">(max 20 MB)</small></label>
+                    <label><?= t('Attachment') ?> <small class="req-muted">(<?= t('max 10 MB') ?>)</small></label>
                     <input type="file" name="attachment" accept="*/*">
                 </div>
                 <div class="form-group">

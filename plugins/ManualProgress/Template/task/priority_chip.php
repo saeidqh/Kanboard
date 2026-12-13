@@ -30,6 +30,23 @@ $forwardUrl = $this->url->href('TaskForwardController', 'show', array(
     'task_id' => $task['id'],
     'project_id' => $task['project_id'],
 ));
+
+$canReturn = false;
+$returnUrl = '#';
+try {
+    // Same access pattern as other plugins: $this->transferHelper (not $this->helper->...)
+    if ($this->transferHelper->canReturnTask($task)) {
+        $canReturn = true;
+        $returnUrl = $this->url->href('TaskForwardController', 'returnTransfer', array(
+            'plugin' => 'TaskForward',
+            'task_id' => $task['id'],
+            'project_id' => $task['project_id'],
+        ));
+    }
+} catch (Exception $e) {
+    $canReturn = false;
+}
+
 $requestUrl = $this->url->href('RequestController', 'createFromTask', array(
     'plugin' => 'RequestPlugin',
     'task_id' => $task['id'],
@@ -47,6 +64,15 @@ $requestUrl = $this->url->href('RequestController', 'createFromTask', array(
                title="<?= t('Forward task') ?>">
                 <i class="fa fa-share-alt" aria-hidden="true"></i>
                 <?= t('Forward') ?>
+            </a>
+        <?php endif ?>
+
+        <?php if (!empty($canReturn)): ?>
+            <a href="<?= $returnUrl ?>"
+               class="tf-btn-action tf-btn-return js-modal-medium"
+               title="<?= t('Return transfer to previous holder') ?>">
+                <i class="fa fa-undo" aria-hidden="true"></i>
+                <?= t('Return') ?>
             </a>
         <?php endif ?>
         <a href="<?= $requestUrl ?>"
@@ -73,6 +99,11 @@ $requestUrl = $this->url->href('RequestController', 'createFromTask', array(
   border: none;
   line-height: 1.2;
 }
+.tf-btn-return {
+  background: linear-gradient(135deg, #f59e0b, #d97706) !important;
+  box-shadow: 0 4px 12px rgba(217, 119, 6, 0.35);
+}
+.tf-btn-return:hover { filter: brightness(1.05); color: #fff !important; }
 .tf-btn-forward { background: #e53935; }
 .tf-btn-forward:hover { background: #c62828; color: #fff !important; }
 .tf-btn-request { background: #1e88e5; }

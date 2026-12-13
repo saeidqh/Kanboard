@@ -130,6 +130,7 @@ class TaskForwardController extends BaseController
         $now = time();
 
         // 1) Chain record
+        try { $this->transferLogModel->log('task', (int)$task['id'], 'forward', $userId, $toUserId, null, $ownerRoleId ?: null, $note); } catch (\Exception $e) {}
         $this->taskForwardChainModel->add($task['id'], $projectId, $userId, $toUserId, $note !== '' ? $note : null);
 
         // 2) Participants
@@ -170,22 +171,6 @@ class TaskForwardController extends BaseController
                 ),
             )
         );
-
-        // Comment for timeline readability
-        // IMPORTANT: pass sprintf args TO t(), do not wrap t() in sprintf()
-        $comment = t('Task forwarded from %s to %s', $fromName, $toName);
-        if ($note !== '') {
-            $comment .= "\n" . t('Note') . ': ' . $note;
-        }
-        try {
-            $this->commentModel->create(array(
-                'task_id'    => (int) $task['id'],
-                'user_id'    => $userId,
-                'comment'    => $comment,
-                'date_creation' => $now,
-            ));
-        } catch (\Exception $e) {
-        }
 
         $this->flash->success(t('Task forwarded successfully.'));
         return $this->redirectToTask($task);
@@ -327,5 +312,101 @@ class TaskForwardController extends BaseController
         $this->response->redirect($this->helper->url->to('BoardViewController', 'show', array('project_id' => $projectId)));
         return false;
     }
+
+
+    /**
+     * Who may return the last hop:
+     * - last sender (from_user_id of last active assign/forward)
+     * - admin or hierarchical virtual role: any hop until creator holds
+     */
+
+    public function canReturnTransfer(array $task, $userId)
+    {
+        return $this->helper->transferHelper->canReturnTask($task, $userId);
+    }
+
+    
+    public function returnTransfer()
+    {
+        $task = $this->getTask();
+        $userId = (int) $this->userSession->getId();
+
+        if (!$this->canReturnTransfer($task, $userId)) {
+            $this->flash->failure(t('You cannot return this transfer.'));
+            return $this->redirectToTask($task);
+        }
+
+        // GET → confirmation page (always asks)
+        if (!$this->request->isPost()) {
+            return $this->response->html($this->template->render('TaskForward:task/return_confirm', array(
+                'task' => $task,
+                'title' => t('Confirm return'),
+            )));
+        }
+
+        $values = $this->request->getValues();
+        $note = !empty($values['note']) ? trim($values['note']) : '';
+
+        $hop = $this->helper->transferHelper->getLastActiveTaskHop((int) $task['id']);
+        if (!$hop || empty($hop['from_user_id'])) {
+            $this->flash->failure(t('Nothing to return.'));
+            return $this->redirectToTask($task);
+        }
+
+        $prevUserId = (int) $hop['from_user_id'];
+        $prevRoleId = !empty($hop['from_role_id']) ? (int) $hop['from_role_id'] : null;
+        $toUserId = !empty($hop['to_user_id']) ? (int) $hop['to_user_id'] : 0;
+
+        try {
+            $log = $this->transferLogModel;
+            if (!empty($hop['source']) && $hop['source'] === 'log' && !empty($hop['id'])) {
+                $log->markUndone((int) $hop['id'], $userId);
+            }
+            $log->log('task', (int) $task['id'], 'return', $toUserId, $prevUserId, null, $prevRoleId, $note !== '' ? $note : 'Returned to previous holder');
+        } catch (\Exception $e) {
+        }
+
+        $update = array(
+            'id' => (int) $task['id'],
+            'owner_id' => $prevUserId,
+        );
+        if ($prevRoleId) {
+            $update['owner_role_id'] = $prevRoleId;
+        }
+        $this->taskModificationModel->update($update);
+
+        // Timeline / activity stream
+        $actor = $this->userModel->getById($userId);
+        $fromU = $toUserId ? $this->userModel->getById($toUserId) : null;
+        $toU = $this->userModel->getById($prevUserId);
+        $actorName = $actor ? ($actor['name'] ?: $actor['username']) : ('#' . $userId);
+        $fromName = $fromU ? ($fromU['name'] ?: $fromU['username']) : ($toUserId ? ('#' . $toUserId) : '—');
+        $toName = $toU ? ($toU['name'] ?: $toU['username']) : ('#' . $prevUserId);
+
+        try {
+            $this->projectActivityModel->createEvent(
+                (int) $task['project_id'],
+                (int) $task['id'],
+                $userId,
+                \Kanboard\Model\TaskModel::EVENT_UPDATE,
+                array(
+                    'task' => $this->taskFinderModel->getById($task['id']),
+                    'changes' => array(
+                        'return' => sprintf('%s returned transfer: %s → %s', $actorName, $fromName, $toName),
+                        'return_by' => $actorName,
+                        'return_from' => $fromName,
+                        'return_to' => $toName,
+                        'note' => $note,
+                    ),
+                )
+            );
+        } catch (\Exception $e) {
+        }
+
+        $this->flash->success(t('Transfer returned. You can assign or forward again.'));
+        return $this->redirectToTask($task);
+    }
+
+
 
 }

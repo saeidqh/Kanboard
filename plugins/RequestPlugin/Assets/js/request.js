@@ -109,36 +109,11 @@
     }
   }
 
-
-  /* ---------- Document vs Non-document branch (AJAX modal safe) ---------- */
-  function syncDocSubtype(root) {
-    root = root || document;
-    var form = qs('#req-create-form', root) || qs('.req-form-modal', root) || root;
-    if (!form || !qs('.req-doc-subtype', form)) return;
-
-    var mode = 'document';
-    qsa('.req-doc-subtype', form).forEach(function (r) {
-      if (r.checked) mode = r.value;
-    });
-
-    var isDoc = (mode === 'document');
-    qsa('.req-doc-only', form).forEach(function (sec) {
-      sec.style.display = isDoc ? '' : 'none';
-      // disable fields so they are not submitted when hidden
-      qsa('input, select, textarea', sec).forEach(function (el) {
-        el.disabled = !isDoc;
-      });
-    });
-
-    form.setAttribute('data-doc-subtype', mode);
-  }
-
   function initRequestForm(root) {
     root = root || document;
     bindRoleSelect(root);
     bindForwardRoleSelect(root);
     recalcImpact(root);
-    syncDocSubtype(root);
   }
 
   // Event delegation – works for content injected into modals
@@ -147,9 +122,6 @@
     if (!t) return;
     if (t.classList && t.classList.contains('req-impact-select')) {
       recalcImpact(t.closest('.req-form-modal') || t.closest('form') || document);
-    }
-    if (t.classList && t.classList.contains('req-doc-subtype')) {
-      syncDocSubtype(t.closest('.req-form-modal') || t.closest('form') || document);
     }
   });
 

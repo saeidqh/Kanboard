@@ -16,8 +16,12 @@ class Plugin extends Base
 {
     public function initialize()
     {
+        $this->helper->register('transferHelper', '\Kanboard\Plugin\TaskForward\Helper\TransferHelper');
         $this->container['taskParticipantModel'] = $this->container->factory(function ($c) {
             return new TaskParticipantModel($c);
+        });
+        $this->container['transferLogModel'] = $this->container->factory(function ($c) {
+            return new \Kanboard\Plugin\TaskForward\Model\TransferLogModel($c);
         });
         $this->container['taskForwardChainModel'] = $this->container->factory(function ($c) {
             return new TaskForwardChainModel($c);
@@ -26,8 +30,10 @@ class Plugin extends Base
         $this->route->addRoute('/task-forward/show/:task_id', 'TaskForwardController', 'show', 'TaskForward');
         $this->route->addRoute('/task-forward/save/:task_id', 'TaskForwardController', 'save', 'TaskForward');
         $this->route->addRoute('/task-forward/chain/:task_id', 'TaskForwardController', 'chain', 'TaskForward');
+        $this->route->addRoute('/task-forward/return/:task_id', 'TaskForwardController', 'returnTransfer', 'TaskForward');
 
         $this->template->hook->attach('template:task:sidebar:actions', 'TaskForward:task/sidebar_action');
+        $this->template->hook->attach('template:task:sidebar:actions', 'TaskForward:task/return_button');
         // Red Forward button on blue task summary header
         // Forward button is rendered next to Priority in ManualProgress:task/priority_chip (same <li>).
         // Keep sidebar action for convenience:
