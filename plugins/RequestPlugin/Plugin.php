@@ -18,6 +18,7 @@ class Plugin extends Base
 
         $this->route->addRoute('/requests', 'RequestController', 'index', 'RequestPlugin');
         $this->route->addRoute('/requests/inbox', 'RequestController', 'inbox', 'RequestPlugin');
+        $this->route->addRoute('/requests/archive', 'RequestController', 'archive', 'RequestPlugin');
         $this->route->addRoute('/requests/sent', 'RequestController', 'sent', 'RequestPlugin');
         $this->route->addRoute('/requests/all', 'RequestController', 'all', 'RequestPlugin');
         $this->route->addRoute('/requests/create', 'RequestController', 'create', 'RequestPlugin');
@@ -28,7 +29,6 @@ class Plugin extends Base
         $this->route->addRoute('/requests/accept/:request_id', 'RequestController', 'accept', 'RequestPlugin');
         $this->route->addRoute('/requests/reject/:request_id', 'RequestController', 'reject', 'RequestPlugin');
         $this->route->addRoute('/requests/forward/:request_id', 'RequestController', 'forward', 'RequestPlugin');
-        $this->route->addRoute('/requests/return/:request_id', 'RequestController', 'returnTransfer', 'RequestPlugin');
         $this->route->addRoute('/requests/comment/:request_id', 'RequestController', 'comment', 'RequestPlugin');
         $this->route->addRoute('/requests/convert/:request_id', 'RequestController', 'convert', 'RequestPlugin');
         $this->route->addRoute('/requests/users/:project_id', 'RequestController', 'users', 'RequestPlugin');

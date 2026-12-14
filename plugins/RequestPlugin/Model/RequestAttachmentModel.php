@@ -5,8 +5,8 @@ use Kanboard\Core\Base;
 class RequestAttachmentModel extends Base
 {
     const TABLE = 'request_attachments';
-    /** Default max upload size in bytes (10 MB) — change here or via config later */
-    const MAX_SIZE = 10485760;
+    /** Default max upload size in bytes (20 MB) — change here or via config later */
+    const MAX_SIZE = 20971520;
 
     public function getAll($requestId)
     {

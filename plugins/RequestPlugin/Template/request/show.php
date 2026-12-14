@@ -1,31 +1,3 @@
-
-<?php if (!empty($can_return)): ?>
-    <p class="req-return-wrap">
-        <a class="req-btn-return js-modal-medium"
-           href="<?= $this->url->href('RequestController','returnTransfer',array('plugin'=>'RequestPlugin','request_id'=>$request['id'])) ?>">
-            <i class="fa fa-undo"></i> <?= t('Return transfer') ?>
-        </a>
-    </p>
-    <style>
-    .req-return-wrap { margin: 12px 0 16px; }
-    .req-btn-return {
-      display: inline-flex !important;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 16px !important;
-      border-radius: 8px !important;
-      font-weight: 700 !important;
-      font-size: 13px !important;
-      text-decoration: none !important;
-      color: #fff !important;
-      background: linear-gradient(135deg, #f59e0b, #d97706) !important;
-      border: none !important;
-      box-shadow: 0 4px 12px rgba(217, 119, 6, 0.35);
-      line-height: 1.2;
-    }
-    .req-btn-return:hover { filter: brightness(1.06); color: #fff !important; }
-    </style>
-<?php endif; ?>
 <?php
 $rq = $request;
 $statusLabel = isset($statuses[$rq['status']]) ? $statuses[$rq['status']] : $rq['status'];
