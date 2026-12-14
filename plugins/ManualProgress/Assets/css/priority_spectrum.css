@@ -1,11 +1,11 @@
 /**
  * Priority visual system
- * - Named colored chips (Low / Normal / High / Critical)
+ * - Named colored chips (Low / Medium / High / Critical)
  * - Soft blue spectrum on the card background (user-friendly)
  *
  * Mapping:
  *   0 = Low        light blue-gray
- *   1 = Normal     soft sky blue
+ *   1 = Medium    soft sky blue
  *   2 = High       medium blue
  *   3+ = Critical  deep navy blue
  */
@@ -90,7 +90,7 @@
   background: linear-gradient(180deg, #c5d4eb, #9fb6d4);
 }
 
-/* Normal — soft sky */
+/* Medium — soft sky */
 .task-board.prio-1,
 .task-board[data-priority="1"] {
   background: linear-gradient(135deg, #f3f8fd 0%, #e3f0fa 50%, #d4e7f6 100%) !important;

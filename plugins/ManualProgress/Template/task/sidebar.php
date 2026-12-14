@@ -6,20 +6,39 @@ $creatorId = isset($task['creator_id']) ? (int) $task['creator_id'] : 0;
 
 $manual = $this->task->taskMetadataModel->get($taskId, 'manual_progress', '');
 $accept = $this->task->taskMetadataModel->get($taskId, 'accept_progress', '');
+$acceptBy = $this->task->taskMetadataModel->get($taskId, 'accept_by', '');
 $manualVal = ($manual === null || $manual === '') ? '' : (int) $manual;
 $acceptVal = ($accept === null || $accept === '') ? '' : (int) $accept;
+
+$accepterName = '';
+$acceptByName = $this->task->taskMetadataModel->get($taskId, 'accept_by_name', '');
+if ($acceptByName !== null && $acceptByName !== '') {
+    $accepterName = (string) $acceptByName;
+} elseif (!empty($acceptBy) && (int) $acceptBy > 0) {
+    try {
+        $u = $this->app->db->table('users')->eq('id', (int) $acceptBy)->findOne();
+        if ($u) {
+            $accepterName = !empty($u['name']) ? $u['name'] : $u['username'];
+            try {
+                $this->task->taskMetadataModel->save($taskId, array('accept_by_name' => $accepterName));
+            } catch (Exception $e2) {
+            }
+        }
+    } catch (Exception $e) {
+        $accepterName = '';
+    }
+}
 
 $isAdmin = $this->user->isAdmin();
 
 // Self-reported: current assignee/owner of the task (or admin)
 $canSelf = $isAdmin || ($ownerId > 0 && $ownerId === $userId);
 
-// Accept: last person who forwarded TO current owner, else creator if never forwarded, else admin
+// Accept: last person who forwarded TO current owner, else creator if never forwarded, else admin / parent role
 $canAccept = $isAdmin;
 $hasForward = false;
 if (!$canAccept && $userId > 0) {
     try {
-        // Prefer model if available on container
         $row = null;
         try {
             $row = $this->taskForwardChainModel->getDirectForwarderTo($taskId, $ownerId);
@@ -43,9 +62,29 @@ if (!$canAccept && $userId > 0) {
         }
     } catch (Exception $e) {
     }
-    // Never forwarded: creator (if not the same as owner) may accept
     if (!$canAccept && !$hasForward && $creatorId === $userId && $ownerId !== $userId) {
         $canAccept = true;
+    }
+    // Hierarchical parent role
+    if (!$canAccept) {
+        try {
+            $helper = new \Kanboard\Plugin\HierarchicalRoles\Helper\HierarchicalRoleHelper($this->container);
+            $roleUserModel = new \Kanboard\Plugin\HierarchicalRoles\Model\HierarchicalRoleUserModel($this->container);
+            $roleModel = new \Kanboard\Plugin\HierarchicalRoles\Model\HierarchicalRoleModel($this->container);
+            $ownerRoleId = $roleUserModel->getRoleIdForUser($task['project_id'], $ownerId);
+            $myRoleId = $roleUserModel->getRoleIdForUser($task['project_id'], $userId);
+            if ($ownerRoleId && $myRoleId) {
+                $walk = $roleModel->getById($ownerRoleId);
+                while ($walk && !empty($walk['parent_id'])) {
+                    if ((int) $walk['parent_id'] === (int) $myRoleId) {
+                        $canAccept = true;
+                        break;
+                    }
+                    $walk = $roleModel->getById($walk['parent_id']);
+                }
+            }
+        } catch (Exception $e) {
+        }
     }
 }
 ?>
@@ -74,7 +113,7 @@ if (!$canAccept && $userId > 0) {
                 <span class="mp-suffix">%</span>
                 <button type="submit" class="btn btn-blue btn-sm"><?= t('Save') ?></button>
             </div>
-            <p class="mp-hint"><?= t('Expert self-declaration. Shown in export; bar uses Accept when set.') ?></p>
+            <p class="mp-hint"><?= t('Expert self-declaration (gray bar on board).') ?></p>
         </form>
     </div>
 </li>
@@ -114,7 +153,12 @@ if (!$canAccept && $userId > 0) {
                 <span class="mp-suffix">%</span>
                 <button type="submit" class="btn btn-blue btn-sm"><?= t('Accept') ?></button>
             </div>
-            <p class="mp-hint"><?= t('Filled by the last person who forwarded this task (direct manager).') ?></p>
+            <p class="mp-hint">
+                <?= t('Filled by the last person who forwarded this task (direct manager). Green bar on board.') ?>
+                <?php if ($accepterName !== ''): ?>
+                    <br><?= t('Last accepted by') ?>: <strong><?= $this->text->e($accepterName) ?></strong>
+                <?php endif ?>
+            </p>
         </form>
     </div>
 </li>
@@ -124,6 +168,9 @@ if (!$canAccept && $userId > 0) {
     <div class="mp-sidebar-form-wrap">
         <p class="mp-hint">
             <?= $acceptVal !== '' ? ((int)$acceptVal) . '%' : t('Not set') ?>
+            <?php if ($accepterName !== ''): ?>
+                (<?= $this->text->e($accepterName) ?>)
+            <?php endif ?>
             — <?= t('Only the last forwarder (manager) can accept.') ?>
         </p>
     </div>

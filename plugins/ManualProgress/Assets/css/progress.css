@@ -1,45 +1,108 @@
-/* Manual Progress — always green bar, number changes only */
+/* Manual Progress 1.4.1 — Dual bar: Self (purple) under Accept (green) */
+
 .mp-bar-wrap {
     margin-top: 6px;
     width: 100%;
     display: flex;
-    align-items: center;
-    gap: 6px;
-}
-.mp-bar-track {
-    flex: 1 1 auto;
-    background: #e8f8ef;
-    border-radius: 4px;
-    height: 7px;
-    overflow: hidden;
-    box-shadow: inset 0 1px 2px rgba(0,0,0,0.06);
-}
-.mp-bar-fill {
-    height: 100%;
-    border-radius: 4px;
-    background: #27ae60;
-    transition: width 0.35s ease;
-    min-width: 0;
-}
-.mp-bar-label {
-    flex: 0 0 auto;
-    font-size: 11px;
-    font-weight: 700;
-    color: #1e7e45;
-    min-width: 28px;
-    text-align: right;
-}
-.mp-bar-empty { color: #95a5a6; font-weight: 600; }
-.mp-needs-prompt .mp-bar-track {
-    outline: 1px dashed #27ae60;
-    background: #f3fcf6;
-}
-.mp-bar-ask {
-    color: #1e7e45;
-    text-decoration: underline;
-    cursor: pointer;
+    flex-direction: column;
+    gap: 3px;
 }
 
+.mp-bar-wrap.mp-dual {
+    align-items: stretch;
+}
+
+/* Force LTR so Accept stays LEFT and Self stays RIGHT even on RTL boards */
+.mp-bar-labels {
+    display: flex !important;
+    flex-direction: row !important;
+    justify-content: space-between !important;
+    align-items: center;
+    font-size: 10px;
+    font-weight: 700;
+    direction: ltr !important;
+    line-height: 1.25;
+    width: 100%;
+    gap: 4px;
+}
+.mp-bar-labels .mp-label-accept,
+.mp-bar-labels .mp-label-self {
+    white-space: nowrap;
+}
+
+.mp-label-accept {
+    color: #1b5e20;
+    order: 1;
+    text-align: left;
+    margin-right: auto;
+}
+
+.mp-label-self {
+    color: #6a1b9a; /* purple */
+    order: 2;
+    text-align: right;
+    margin-left: auto;
+}
+
+.mp-label-empty {
+    color: #bdbdbd;
+    font-weight: 600;
+}
+
+/* Track holds both fills stacked (absolute) */
+.mp-bar-track,
+.mp-bar-track-dual {
+    position: relative;
+    width: 100%;
+    height: 8px;
+    border-radius: 4px;
+    background: #eceff1;
+    overflow: hidden;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.06);
+    direction: ltr !important;
+}
+
+.mp-bar-fill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.35s ease;
+    min-width: 0;
+    max-width: 100%;
+}
+
+/* Self = purple (bottom layer) */
+.mp-bar-fill.mp-bar-self {
+    background: linear-gradient(90deg, #b39ddb, #7e57c2) !important;
+    z-index: 1;
+}
+
+/* Accept = green (top layer) */
+.mp-bar-fill.mp-bar-accept {
+    background: linear-gradient(90deg, #66bb6a, #2e7d32) !important;
+    z-index: 2;
+}
+
+.mp-accepter-name {
+    font-size: 10px;
+    font-weight: 600;
+    color: #2e7d32;
+    margin-top: 2px;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+    direction: ltr;
+}
+
+.mp-accepter-name .fa {
+    margin-right: 3px;
+}
+
+/* Sidebar forms */
 .mp-sidebar-item { margin-top: 8px; }
 .mp-input-row {
     display: flex;
@@ -60,49 +123,45 @@
     font-size: 12px;
     color: #667085;
 }
-.mp-hint-warn { color: #b7791f; }
 
-.mp-prompt { padding: 6px 2px; max-width: 420px; }
-.mp-prompt h2 { margin: 0 0 8px; font-size: 18px; }
-.mp-prompt p { margin: 0 0 12px; color: #5c6b7a; font-size: 13px; }
-
-/* Board card click target */
-.task-board-card .mp-bar-wrap { cursor: default; }
-.task-board-card .mp-needs-prompt { cursor: pointer; }
-
-/* Task detail summary row */
+/* Detail page */
 .mp-details-bar-item .mp-bar-wrap {
-    max-width: 220px;
+    max-width: 260px;
+    margin-top: 6px;
 }
-.mp-details-bar-item .mp-bar-track {
-    height: 8px;
+.mp-details-bar-item .mp-bar-track-dual {
+    height: 10px;
 }
+.mp-detail-pct { font-weight: 700; }
+.mp-detail-sub { font-size: 12px; color: #607d8b; }
 
-/* Board card footer — force visibility above theme rules */
+/* Board card force visibility */
 .task-board-card .mp-bar-wrap,
 .task-board .mp-bar-wrap {
     display: flex !important;
+    flex-direction: column !important;
     margin-top: 6px !important;
     width: 100% !important;
     opacity: 1 !important;
     visibility: visible !important;
+    position: relative;
+    z-index: 5;
+    order: 99;
 }
-.task-board-card .mp-bar-track,
-.task-board .mp-bar-track {
+
+.task-board-card .mp-bar-track-dual,
+.task-board .mp-bar-track-dual {
     display: block !important;
-    height: 7px !important;
-    background: #e8f8ef !important;
+    height: 8px !important;
 }
+
 .task-board-card .mp-bar-fill,
 .task-board .mp-bar-fill {
     display: block !important;
-    background: #27ae60 !important;
     height: 100% !important;
-    max-width: 100%;
 }
 
-/* Hide other common auto-calculated progress bars on the board
-   (AutoProgressRollup, theme leftovers, subtask/time based bars) */
+/* Hide competing auto-progress bars */
 .task-board-card .smart-progress-wrapper,
 .task-board .smart-progress-wrapper,
 .task-board-card .auto-progress,
@@ -115,20 +174,7 @@
     display: none !important;
 }
 
-/* Our manual bar must win */
-.task-board-card .mp-bar-wrap {
-    display: flex !important;
-    order: 99;
-    position: relative;
-    z-index: 5;
-}
-
-.mp-bar-fill.mp-bar-accept { background: #2e7d32; }
-.mp-detail-sub { font-size: 12px; color: #607d8b; }
-.mp-detail-pct small { color: #78909c; font-weight: normal; }
-
-
-/* Priority + Forward same row */
+/* Priority + Forward same row helpers */
 .tf-priority-forward-row {
     display: flex !important;
     flex-wrap: wrap;
@@ -136,29 +182,8 @@
     gap: 10px 12px;
     margin-top: 8px !important;
 }
-.tf-btn-forward,
-a.tf-btn-forward {
-    display: inline-flex !important;
-    align-items: center;
-    gap: 6px;
-    background: linear-gradient(180deg, #e53935 0%, #c62828 100%) !important;
-    color: #fff !important;
-    border: none !important;
-    border-radius: 8px !important;
-    padding: 6px 14px !important;
-    font-size: 12.5px !important;
-    font-weight: 700 !important;
-    text-decoration: none !important;
-    box-shadow: 0 2px 6px rgba(198, 40, 40, 0.3);
-    cursor: pointer;
-    line-height: 1.2;
-}
-a.tf-btn-forward:hover {
-    filter: brightness(1.08);
-    color: #fff !important;
-}
 
-/* Board card due dates — green (normal / today); overdue stays attention red */
+/* Board card due dates */
 .task-board .task-date,
 .task-board-icons .task-date,
 span.task-date {
@@ -170,7 +195,6 @@ span.task-date-today {
     color: #16a34a !important;
     font-weight: 700;
 }
-/* Overdue: keep red so risk stays visible */
 .task-board .task-date-overdue,
 span.task-date-overdue {
     color: #dc2626 !important;

@@ -6,7 +6,7 @@
 $prio = isset($task['priority']) ? (int) $task['priority'] : 0;
 $labels = array(
     0 => t('Low'),
-    1 => t('Normal'),
+    1 => t('Medium'),
     2 => t('High'),
     3 => t('Critical'),
     4 => t('Critical'),

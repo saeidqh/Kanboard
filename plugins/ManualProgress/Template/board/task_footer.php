@@ -18,55 +18,99 @@
 <?php endif ?>
 
 <?php
-// ===== Progress: Accept first, else self-reported (ManualProgress metadata) =====
-$rawAccept = $this->task->taskMetadataModel->get($task['id'], 'accept_progress', null);
-$rawManual = $this->task->taskMetadataModel->get($task['id'], 'manual_progress', null);
-$displayRaw = ($rawAccept !== null && $rawAccept !== '') ? $rawAccept : $rawManual;
-$hasValue = ($displayRaw !== null && $displayRaw !== '');
-$progress_percent = $hasValue ? max(0, min(100, (int) $displayRaw)) : 0;
-$isAccept = ($rawAccept !== null && $rawAccept !== '');
-$progress_label = $hasValue ? ($progress_percent . '%') : '';
-$barColor = $isAccept ? '#2e7d32' : '#27ae60';
-$trackColor = $isAccept ? '#e8f5e9' : '#e8f8ef';
-$textColor = $isAccept ? '#1b5e20' : '#1e7e45';
+// ===== Dual progress: Self (gray) + Accept (green) stacked =====
+$taskId = (int) $task['id'];
+$rawAccept = $this->task->taskMetadataModel->get($taskId, 'accept_progress', null);
+$rawManual = $this->task->taskMetadataModel->get($taskId, 'manual_progress', null);
+$rawAcceptBy = $this->task->taskMetadataModel->get($taskId, 'accept_by', null);
+
+$hasManual = ($rawManual !== null && $rawManual !== '');
+$hasAccept = ($rawAccept !== null && $rawAccept !== '');
+$manualPct = $hasManual ? max(0, min(100, (int) $rawManual)) : 0;
+$acceptPct = $hasAccept ? max(0, min(100, (int) $rawAccept)) : 0;
+
+$accepterName = '';
+$rawAcceptByName = $this->task->taskMetadataModel->get($taskId, 'accept_by_name', null);
+if ($rawAcceptByName !== null && $rawAcceptByName !== '') {
+    $accepterName = (string) $rawAcceptByName;
+} elseif (!empty($rawAcceptBy) && (int) $rawAcceptBy > 0) {
+    try {
+        $u = $this->app->db->table('users')->eq('id', (int) $rawAcceptBy)->findOne();
+        if ($u) {
+            $accepterName = !empty($u['name']) ? $u['name'] : $u['username'];
+            try {
+                $this->task->taskMetadataModel->save($taskId, array('accept_by_name' => $accepterName));
+            } catch (Exception $e2) {
+            }
+        }
+    } catch (Exception $e) {
+        $accepterName = '';
+    }
+}
 ?>
 
-<?php if ($progress_label !== ''): ?>
-<div class="mp-bar-wrap"
-     data-task-id="<?= (int) $task['id'] ?>"
+<?php if ($hasManual || $hasAccept): ?>
+<div class="mp-bar-wrap mp-dual"
+     data-task-id="<?= $taskId ?>"
      data-project-id="<?= (int) $task['project_id'] ?>"
-     data-progress="<?= (int) $progress_percent ?>"
-     data-source="<?= $isAccept ? 'accept' : 'manual' ?>"
-     title="<?= $isAccept ? t('Accept progress') : t('Self-reported progress') ?>: <?= (int) $progress_percent ?>%"
-     style="margin-top: 6px; padding: 2px 0;">
-    <div style="display: flex; justify-content: space-between; font-size: 11px; color: <?= $textColor ?>; margin-bottom: 3px; font-weight: bold; direction: ltr;">
-        <span><?= $progress_label ?><?= $isAccept ? ' ✓' : '' ?></span>
+     data-manual="<?= $hasManual ? (int) $manualPct : '' ?>"
+     data-accept="<?= $hasAccept ? (int) $acceptPct : '' ?>"
+     data-accepter="<?= $this->text->e($accepterName) ?>"
+     title="<?= $hasManual ? (t('Self') . ': ' . (int) $manualPct . '%') : '' ?><?= ($hasManual && $hasAccept) ? ' | ' : '' ?><?= $hasAccept ? (t('Accept') . ': ' . (int) $acceptPct . '%' . ($accepterName !== '' ? ' — ' . $accepterName : '')) : '' ?>">
+
+    <div class="mp-bar-labels" dir="ltr">
+        <?php if ($hasAccept): ?>
+            <span class="mp-label-accept" dir="ltr"><bdi>Accept <?= (int) $acceptPct ?>&#37;</bdi></span>
+        <?php else: ?>
+            <span class="mp-label-accept mp-label-empty">Accept —</span>
+        <?php endif ?>
+        <?php if ($hasManual): ?>
+            <span class="mp-label-self" dir="ltr"><bdi>Self <?= (int) $manualPct ?>&#37;</bdi></span>
+        <?php else: ?>
+            <span class="mp-label-self mp-label-empty">Self —</span>
+        <?php endif ?>
     </div>
-    <div style="background-color: <?= $trackColor ?>; border-radius: 4px; height: 7px; width: 100%; overflow: hidden;">
-        <div style="background: <?= $isAccept
-            ? 'linear-gradient(90deg, #66bb6a, #2e7d32)'
-            : 'linear-gradient(90deg, #7dcea0, #27ae60)' ?>; height: 100%; width: <?= (int) $progress_percent ?>%; transition: width 0.3s ease;"></div>
+
+    <div class="mp-bar-track mp-bar-track-dual">
+        <?php if ($hasManual): ?>
+            <div class="mp-bar-fill mp-bar-self" style="width: <?= (int) $manualPct ?>%;"></div>
+        <?php endif ?>
+        <?php if ($hasAccept): ?>
+            <div class="mp-bar-fill mp-bar-accept" style="width: <?= (int) $acceptPct ?>%;"></div>
+        <?php endif ?>
     </div>
+
+    <?php if ($hasAccept): ?>
+        <div class="mp-accepter-name" dir="ltr">
+            <i class="fa fa-check-circle"></i>
+            Accept <?= (int) $acceptPct ?>&#37;<?php if ($accepterName !== ''): ?> by <?= $this->text->e($accepterName) ?><?php endif ?>
+        </div>
+    <?php endif ?>
+
+    
 </div>
 <?php endif ?>
 
 <?php
-// Priority badge on card — named labels + colored chips
-$prio = isset($task['priority']) ? (int) $task['priority'] : 0;
-// Map Kanboard numeric priority → display name (0..3 typical range)
-$prioLabels = array(
-    0 => t('Low'),
-    1 => t('Normal'),
-    2 => t('High'),
-    3 => t('Critical'),
-    4 => t('Critical'),
-    5 => t('Critical'),
-);
-$prioText = isset($prioLabels[$prio]) ? $prioLabels[$prio] : ('P' . $prio);
-// Always show a chip when priority is set (including 0 = Low)
-if (array_key_exists('priority', $task) && $task['priority'] !== '' && $task['priority'] !== null):
+// Priority badge on card — single source of truth
+// 0=Low, 1=Medium, 2=High, 3+=Critical
+$prio = array_key_exists('priority', $task) && $task['priority'] !== '' && $task['priority'] !== null
+    ? (int) $task['priority']
+    : null;
+if ($prio !== null):
+    $prioLabels = array(
+        0 => 'Low',
+        1 => 'Medium',
+        2 => 'High',
+        3 => 'Critical',
+        4 => 'Critical',
+        5 => 'Critical',
+    );
+    $prioText = isset($prioLabels[$prio]) ? $prioLabels[$prio] : ('P' . $prio);
 ?>
-<span class="prio-badge prio-<?= (int) $prio ?>" title="<?= t('Priority') ?>: <?= $this->text->e($prioText) ?>"><?= $this->text->e($prioText) ?></span>
+<span class="prio-badge prio-<?= (int) $prio ?>"
+      data-priority="<?= (int) $prio ?>"
+      title="<?= t('Priority') ?>: <?= $this->text->e($prioText) ?> (<?= (int) $prio ?>)"><?= $this->text->e($prioText) ?></span>
 <?php endif ?>
 
 <div class="task-board-icons">

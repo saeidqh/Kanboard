@@ -6,31 +6,42 @@ use Kanboard\Core\Plugin\Base;
 use Kanboard\Core\Translator;
 
 /**
- * UPDATED Manual Progress:
- * - manual_progress  = self-reported (کارشناس)
- * - accept_progress  = accepted by direct manager (مدیر مستقیم)
- * - Progress BAR shows accept_progress if set, else manual_progress
- * - Leaving Done NO LONGER clears progress / opens popup
- * Replace entire plugins/ManualProgress/Plugin.php
+ * Manual Progress 1.4.7
+ *
+ * - manual_progress  = self-reported (کارشناس / owner فعلی)
+ * - accept_progress  = accepted by direct manager
+ * - accept_by        = user_id of who set accept_progress
+ *
+ * Board bar: gray self layer + green accept layer (stacked), both % shown.
+ * Done / Close / Leave-Done do NOT force 100% and do NOT change task color.
  */
 class Plugin extends Base
 {
     const META_PROGRESS = 'manual_progress';
     const META_ACCEPT   = 'accept_progress';
-    const META_PROMPT   = 'needs_progress_prompt'; // kept for compat, never set to 1 anymore
-    const META_COLOR_BEFORE = 'color_before_done';
+    const META_ACCEPT_BY = 'accept_by';
+    const META_ACCEPT_BY_NAME = 'accept_by_name';
+    const META_PROMPT   = 'needs_progress_prompt'; // kept for compat, always 0
 
     public function initialize()
     {
-        // Board progress is rendered once in app/Template/board/task_footer.php (accept+manual). Hook disabled to avoid double bar.
+        // Priority labels (0=Low..3=Critical). TaskHelper EXTENDS HierarchicalTaskHelper
+        // so Assignee person + Role/سمت fields from HierarchicalRoles stay intact.
+        $this->helper->register('task', '\Kanboard\Plugin\ManualProgress\Helper\TaskHelper');
+
+        // Override core board footer so dual bar is rendered once (no double bar)
+        $this->template->setTemplateOverride('board/task_footer', 'ManualProgress:board/task_footer');
+
+        // Start Date above Due Date on create/edit task forms
+        $this->template->setTemplateOverride('task_creation/show', 'ManualProgress:task_creation/show');
+        $this->template->setTemplateOverride('task_modification/show', 'ManualProgress:task_modification/show');
+
         $this->template->hook->attach('template:task:sidebar:information', 'ManualProgress:task/sidebar');
         $this->template->hook->attach('template:task:details:first-column', 'ManualProgress:task/details_bar');
         $this->template->hook->attach('template:task:details:first-column', 'ManualProgress:task/priority_chip');
 
         $this->hook->on('template:layout:css', array('template' => 'plugins/ManualProgress/Assets/css/progress.css'));
-        // Priority spectrum (board cards + detail chip)
         $this->hook->on('template:layout:css', array('template' => 'plugins/ManualProgress/Assets/css/priority_spectrum.css'));
-        // Do NOT override board/task_footer (breaks other plugins' hooks). Badge labels via CSS/JS only.
         $this->hook->on('template:layout:js', array('template' => 'plugins/ManualProgress/Assets/js/progress.js'));
 
         $this->route->addRoute('/manual-progress/save/:task_id', 'ManualProgressController', 'save', 'ManualProgress');
@@ -38,13 +49,7 @@ class Plugin extends Base
         $this->route->addRoute('/manual-progress/prompt/:task_id', 'ManualProgressController', 'prompt', 'ManualProgress');
         $this->route->addRoute('/manual-progress/check/:task_id', 'ManualProgressController', 'check', 'ManualProgress');
 
-        $events = array('task.move.column', 'task.close', 'task.open');
-        foreach ($events as $eventName) {
-            $this->container['dispatcher']->addListener($eventName, function ($event) use ($eventName) {
-                $this->onTaskEvent($event, $eventName);
-            });
-        }
-
+        // Listen only to persist form values on create/update — NO auto 100% on Done/Close
         $this->container['dispatcher']->addListener('task.create', function ($event) {
             $this->persistFromRequest($event);
         });
@@ -52,8 +57,9 @@ class Plugin extends Base
             $this->persistFromRequest($event);
         });
 
+        // Strip progress fields from main task form (column does not exist on tasks table)
         $strip = function (array &$values, array &$errors = array()) {
-            unset($values['manual_progress'], $values['accept_progress']);
+            unset($values['manual_progress'], $values['accept_progress'], $values['accept_by'], $values['accept_by_name']);
         };
         $this->hook->on('controller:task-modification:form:after-validation', $strip);
         $this->hook->on('controller:task-creation:form:after-validation', $strip);
@@ -62,106 +68,9 @@ class Plugin extends Base
         $this->hook->on('model:task:creation:form:after-validation', $strip);
     }
 
-    protected function onTaskEvent($event, $eventName)
-    {
-        $taskId = 0;
-        if (method_exists($event, 'getTaskId')) {
-            $taskId = (int) $event->getTaskId();
-        } elseif (method_exists($event, 'getTask')) {
-            $task = $event->getTask();
-            $taskId = isset($task['id']) ? (int) $task['id'] : 0;
-        }
-        if ($taskId <= 0) {
-            return;
-        }
-
-        $task = $this->taskFinderModel->getById($taskId);
-        if (empty($task)) {
-            return;
-        }
-
-        if ($eventName === 'task.close') {
-            $this->rememberColorBeforeDone($task);
-            $this->setProgress($taskId, 100);
-            $this->setAccept($taskId, 100);
-            $this->clearPrompt($taskId);
-            return;
-        }
-
-        if ($eventName === 'task.open') {
-            // NO prompt, NO clear progress — only restore color
-            $this->restoreColorAfterLeaveDone($taskId);
-            return;
-        }
-
-        if ($eventName === 'task.move.column') {
-            $column = $this->columnModel->getById($task['column_id']);
-            $srcColumnId = 0;
-            $values = array();
-            if (method_exists($event, 'getValues')) {
-                $values = (array) $event->getValues();
-                if (!empty($values['src_column_id'])) {
-                    $srcColumnId = (int) $values['src_column_id'];
-                }
-            }
-            $srcCol = $srcColumnId ? $this->columnModel->getById($srcColumnId) : null;
-
-            if ($this->isDoneColumn($column, $task)) {
-                if (!empty($values['color_id'])) {
-                    $this->writeMeta($taskId, self::META_COLOR_BEFORE, (string) $values['color_id']);
-                } else {
-                    $this->rememberColorBeforeDone($task);
-                }
-                $this->setProgress($taskId, 100);
-                $this->setAccept($taskId, 100);
-                $this->clearPrompt($taskId);
-                return;
-            }
-
-            // Leaving Done → restore color ONLY (no prompt, keep progress values)
-            if ($this->isDoneColumn($srcCol, null)) {
-                $this->restoreColorAfterLeaveDone($taskId);
-                // intentionally NOT calling requestProgressPrompt
-            }
-        }
-    }
-
-    protected function rememberColorBeforeDone(array $task)
-    {
-        $taskId = (int) $task['id'];
-        $color = isset($task['color_id']) ? (string) $task['color_id'] : '';
-        if ($color === '' || $color === 'green') {
-            $existing = $this->taskMetadataModel->get($taskId, self::META_COLOR_BEFORE, null);
-            if ($existing !== null && $existing !== '' && $existing !== 'green') {
-                return;
-            }
-            if ($color === 'green') {
-                return;
-            }
-        }
-        $this->writeMeta($taskId, self::META_COLOR_BEFORE, $color);
-    }
-
-    protected function restoreColorAfterLeaveDone($taskId)
-    {
-        $taskId = (int) $taskId;
-        $prev = $this->taskMetadataModel->get($taskId, self::META_COLOR_BEFORE, null);
-        if ($prev === null || $prev === '' || $prev === 'green') {
-            $prev = 'yellow';
-        }
-        try {
-            $this->taskModificationModel->update(array(
-                'id' => $taskId,
-                'color_id' => $prev,
-            ));
-        } catch (\Exception $e) {
-            try {
-                $this->db->table('tasks')->eq('id', $taskId)->update(array('color_id' => $prev));
-            } catch (\Exception $e2) {
-            }
-        }
-    }
-
+    /**
+     * Persist progress fields if present in request (sidebar / AJAX already handled by controller).
+     */
     protected function persistFromRequest($event)
     {
         $taskId = 0;
@@ -184,25 +93,16 @@ class Plugin extends Base
         if (isset($values['accept_progress']) && $values['accept_progress'] !== '' && $values['accept_progress'] !== null) {
             $pct = max(0, min(100, (int) $values['accept_progress']));
             $this->setAccept($taskId, $pct);
-        }
-    }
-
-    protected function isDoneColumn($column, $task)
-    {
-        if (!empty($task) && isset($task['is_active']) && (int) $task['is_active'] === 0) {
-            return true;
-        }
-        if (empty($column) || empty($column['title'])) {
-            return false;
-        }
-        $title = mb_strtolower(trim($column['title']), 'UTF-8');
-        $doneNames = array('done', 'closed', 'complete', 'completed', 'تمام', 'انجام شد', 'انجام‌شده', 'تکمیل', 'بسته', 'پایان');
-        foreach ($doneNames as $name) {
-            if ($title === $name || mb_strpos($title, $name, 0, 'UTF-8') !== false) {
-                return true;
+            $uid = (int) $this->userSession->getId();
+            if ($uid > 0) {
+                $this->writeMeta($taskId, self::META_ACCEPT_BY, (string) $uid);
+                $u = $this->userModel->getById($uid);
+                if ($u) {
+                    $name = !empty($u['name']) ? $u['name'] : $u['username'];
+                    $this->writeMeta($taskId, self::META_ACCEPT_BY_NAME, (string) $name);
+                }
             }
         }
-        return false;
     }
 
     protected function setProgress($taskId, $pct)
@@ -247,7 +147,7 @@ class Plugin extends Base
     }
 
     /**
-     * Display value for progress bar: prefer accept_progress.
+     * Display value for simple single-number contexts: prefer accept when set.
      */
     public static function displayProgress($taskMetadataModel, $taskId)
     {
@@ -281,7 +181,7 @@ class Plugin extends Base
 
     public function getPluginDescription()
     {
-        return 'Self-reported + Accept progress. Bar uses Accept when set. No prompt on leaving Done.';
+        return 'Dual progress bar (Self gray + Accept green). No auto-100 on Done/Close. Shows accepter name.';
     }
 
     public function getPluginAuthor()
@@ -291,7 +191,7 @@ class Plugin extends Base
 
     public function getPluginVersion()
     {
-        return '1.3.4';
+        return '1.4.9';
     }
 
     public function getPluginHomepage()
