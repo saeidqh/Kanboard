@@ -55,8 +55,6 @@ $requestUrl = $this->url->href('RequestController', 'createFromTask', array(
 ));
 ?>
 <li class="tf-priority-forward-row">
-    <strong><?= t('Priority:') ?></strong>
-    <span class="prio-badge prio-<?= (int) $prio ?>"><?= $this->text->e($label) ?></span>
     <span class="tf-action-btns">
         <?php if ($canForward): ?>
             <a href="<?= $forwardUrl ?>"

@@ -31,6 +31,7 @@ class Plugin extends Base
 
         // Override core board footer so dual bar is rendered once (no double bar)
         $this->template->setTemplateOverride('board/task_footer', 'ManualProgress:board/task_footer');
+        $this->template->setTemplateOverride('task/details', 'ManualProgress:task/details');
 
         // Start Date above Due Date on create/edit task forms
         $this->template->setTemplateOverride('task_creation/show', 'ManualProgress:task_creation/show');
@@ -191,7 +192,7 @@ class Plugin extends Base
 
     public function getPluginVersion()
     {
-        return '1.4.9';
+        return '1.4.11';
     }
 
     public function getPluginHomepage()
