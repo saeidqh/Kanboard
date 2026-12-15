@@ -157,6 +157,62 @@ class RequestModel extends Base
     }
 
 
+    /**
+     * Update request fields (only by creator, and only while still open).
+     */
+    public function update($requestId, array $values, $userId)
+    {
+        $rq = $this->getById($requestId);
+        if (!$rq) {
+            return false;
+        }
+        if ((int) $rq['requester_id'] !== (int) $userId) {
+            return false;
+        }
+        if (in_array($rq['status'], array('completed', 'cancelled', 'rejected'), true)) {
+            return false;
+        }
+
+        $allowed = array(
+            'title', 'description', 'category', 'priority',
+            'due_date', 'needed_by', 'external_reference',
+            'doc_subtype', 'document_type_id', 'area_id',
+            'discipline_id', 'department_id', 'man_hours', 'start_date',
+        );
+        $data = array('updated_at' => date('Y-m-d H:i:s'));
+        foreach ($allowed as $key) {
+            if (array_key_exists($key, $values)) {
+                $val = $values[$key];
+                if ($val === '') {
+                    $val = null;
+                }
+                $data[$key] = $val;
+            }
+        }
+        if (isset($data['priority'])) {
+            $data['priority'] = (int) $data['priority'];
+        }
+        foreach (array('document_type_id', 'area_id', 'discipline_id', 'department_id') as $ik) {
+            if (isset($data[$ik]) && $data[$ik] !== null) {
+                $data[$ik] = (int) $data[$ik];
+            }
+        }
+
+        $ok = $this->db->table(self::TABLE)->eq('id', (int) $requestId)->update($data);
+        if ($ok) {
+            $this->requestHistoryModel->add(
+                (int) $requestId,
+                (int) $userId,
+                'updated',
+                null,
+                null,
+                t('Request details updated by creator')
+            );
+        }
+        return $ok;
+    }
+
+
     public function getInboxForContext($userId, array $ctx = null)
     {
         $q = $this->db->table(self::TABLE)
@@ -325,13 +381,20 @@ class RequestModel extends Base
         return $this->getSentForContext($userId, null);
     }
 
+    /**
+     * Pending inbox count for badge:
+     * only requests the user must still act on (not accepted / rejected / closed).
+     * Statuses counted: submitted, forwarded, under_review
+     */
     public function countInbox($userId)
     {
         return (int) $this->db->table(self::TABLE)
             ->eq('current_holder_id', (int) $userId)
-            ->neq('status', self::STATUS_COMPLETED)
-            ->neq('status', self::STATUS_CANCELLED)
-            ->neq('status', self::STATUS_REJECTED)
+            ->in('status', array(
+                self::STATUS_SUBMITTED,
+                self::STATUS_FORWARDED,
+                self::STATUS_UNDER_REVIEW,
+            ))
             ->count();
     }
 

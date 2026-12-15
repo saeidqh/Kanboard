@@ -1212,3 +1212,31 @@ li a .req-inbox-badge,
 .req-doc-only.is-hidden {
   display: none !important;
 }
+
+/* ---- Attachments ---- */
+.req-attachments {
+    list-style: none;
+    margin: 0 0 1em;
+    padding: 0;
+}
+.req-attachment-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0;
+    border-bottom: 1px solid #eee;
+}
+.req-attachment-link {
+    font-weight: 600;
+    text-decoration: none;
+}
+.req-attachment-link:hover {
+    text-decoration: underline;
+}
+.req-attachment-meta {
+    color: #888;
+    font-size: 0.85em;
+}
+.req-edit-link .btn {
+    margin-right: 8px;
+}

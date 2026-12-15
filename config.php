@@ -24,3 +24,9 @@ define('DEBUG', false);
 // مخفی کردن هشدارهای منسوخ شدن PHP در خروجی صفحه
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);
 define('LOG_DRIVER', 'file');
+
+
+
+<?php
+error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED & ~E_NOTICE);
+ini_set('display_errors', '0');

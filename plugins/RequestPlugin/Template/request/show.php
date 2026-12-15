@@ -40,6 +40,30 @@ $categoryLabel = isset($categories[$rq['category']]) ? $categories[$rq['category
                 <?= $this->text->markdown($rq['description']) ?>
             </div>
 
+
+            <?php if (!empty($attachments)): ?>
+                <h3><?= t('Attachments') ?></h3>
+                <ul class="req-attachments">
+                    <?php foreach ($attachments as $att): ?>
+                        <li class="req-attachment-item">
+                            <a href="<?= $this->url->href('RequestController', 'downloadAttachment', array('plugin' => 'RequestPlugin', 'attachment_id' => $att['id'])) ?>"
+                               class="req-attachment-link" title="<?= t('Download') ?>">
+                                <i class="fa fa-paperclip"></i>
+                                <?= $this->text->e($att['filename']) ?>
+                            </a>
+                            <span class="req-attachment-meta">
+                                <?php if (!empty($att['size'])): ?>
+                                    (<?= round($att['size'] / 1024, 1) ?> KB)
+                                <?php endif ?>
+                                <?php if (!empty($att['created_at'])): ?>
+                                    — <?= $this->dt->datetime(strtotime($att['created_at'])) ?>
+                                <?php endif ?>
+                            </span>
+                        </li>
+                    <?php endforeach ?>
+                </ul>
+            <?php endif ?>
+
             <?php if (!empty($rq['acceptance_note'])): ?>
                 <div class="alert alert-success">
                     <strong><?= t('Acceptance note') ?>:</strong>
@@ -75,6 +99,18 @@ $categoryLabel = isset($categories[$rq['category']]) ? $categories[$rq['category
         <?php if ($can_act || $can_convert || $can_forward || $is_requester || $is_holder): ?>
         <div class="panel req-actions">
             <h3><?= t('Actions') ?></h3>
+            <?php if (!empty($can_edit)): ?>
+                <div class="req-edit-link" style="margin-bottom:12px;">
+                    <?= $this->url->link(
+                        t('Edit request'),
+                        'RequestController',
+                        'edit',
+                        array('plugin' => 'RequestPlugin', 'request_id' => $rq['id']),
+                        false,
+                        'btn btn-blue'
+                    ) ?>
+                </div>
+            <?php endif ?>
             <div class="req-action-help">
                 <p><strong><?= t('Accept') ?>:</strong> <?= t('You take ownership. Request stays in your Inbox until you Mark Complete (or someone forwards again).') ?></p>
                 <p><strong><?= t('Reject') ?>:</strong> <?= t('You decline. Request leaves Inbox and is closed as Rejected for the sender.') ?></p>

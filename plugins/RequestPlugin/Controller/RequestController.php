@@ -412,12 +412,14 @@ public function save()
         $userId = $this->userSession->getId();
         $comments = $this->requestCommentModel->getAll($requestId);
         $history = $this->requestHistoryModel->getAll($requestId);
+        $attachments = $this->requestAttachmentModel->getAll($requestId);
 
         $isHolder = ((int) $rq['current_holder_id'] === (int) $userId);
         $isRequester = ((int) $rq['requester_id'] === (int) $userId);
         $canAct = $isHolder && !in_array($rq['status'], array('completed', 'cancelled', 'rejected'), true);
         $canConvert = ($isHolder || $isRequester) && empty($rq['linked_task_id']) && !in_array($rq['status'], array('rejected', 'cancelled'), true);
         $canForward = $isHolder && empty($rq['linked_task_id']) && !in_array($rq['status'], array('completed', 'cancelled', 'rejected'), true);
+        $canEdit = $isRequester && !in_array($rq['status'], array('completed', 'cancelled', 'rejected'), true);
 
         $projectMembers = array();
         try {
@@ -455,11 +457,13 @@ public function save()
             'request' => $rq,
             'comments' => $comments,
             'history' => $history,
+            'attachments' => $attachments,
             'is_holder' => $isHolder,
             'is_requester' => $isRequester,
             'can_act' => $canAct,
             'can_convert' => $canConvert,
             'can_forward' => $canForward,
+            'can_edit' => $canEdit,
             'project_members' => $projectMembers,
             'forward_targets' => $forwardTargets,
             'statuses' => RequestModel::getStatuses(),
@@ -618,14 +622,165 @@ public function save()
         )));
     }
 
+
+    /**
+     * Edit form — only the original creator, and only while request is still open.
+     */
+    public function edit()
+    {
+        $requestId = $this->request->getIntegerParam('request_id');
+        $rq = $this->requestModel->getByIdWithUsers($requestId);
+        if (!$rq) {
+            return $this->messageModel->error(t('Request not found'));
+        }
+        $userId = $this->userSession->getId();
+        if ((int) $rq['requester_id'] !== (int) $userId) {
+            return $this->messageModel->error(t('Only the request creator can edit this request'));
+        }
+        if (in_array($rq['status'], array('completed', 'cancelled', 'rejected'), true)) {
+            return $this->messageModel->error(t('Closed requests cannot be edited'));
+        }
+
+        $values = array(
+            'title' => $rq['title'],
+            'description' => $rq['description'],
+            'category' => $rq['category'],
+            'priority' => $rq['priority'],
+            'due_date' => $rq['due_date'],
+            'needed_by' => $rq['needed_by'],
+            'external_reference' => isset($rq['external_reference']) ? $rq['external_reference'] : '',
+        );
+
+        $params = array(
+            'title' => t('Edit Request') . ' — ' . $rq['reference'],
+            'request' => $rq,
+            'values' => $values,
+            'errors' => array(),
+            'categories' => RequestModel::getCategories(),
+            'priorities' => RequestModel::getPriorities(),
+            'attachments' => $this->requestAttachmentModel->getAll($requestId),
+        );
+
+        return $this->response->html($this->helper->layout->app('RequestPlugin:request/edit', $params));
+    }
+
+    /**
+     * Save edits from the creator.
+     */
+    public function update()
+    {
+        $requestId = $this->request->getIntegerParam('request_id');
+        $rq = $this->requestModel->getById($requestId);
+        if (!$rq) {
+            return $this->messageModel->error(t('Request not found'));
+        }
+        $userId = $this->userSession->getId();
+        $values = $this->request->getValues();
+
+        $errors = array();
+        if (empty($values['title'])) {
+            $errors['title'] = array(t('Title is required'));
+        }
+
+        if (!empty($errors)) {
+            $params = array(
+                'title' => t('Edit Request') . ' — ' . $rq['reference'],
+                'request' => $this->requestModel->getByIdWithUsers($requestId),
+                'values' => $values,
+                'errors' => $errors,
+                'categories' => RequestModel::getCategories(),
+                'priorities' => RequestModel::getPriorities(),
+                'attachments' => $this->requestAttachmentModel->getAll($requestId),
+            );
+            return $this->response->html($this->helper->layout->app('RequestPlugin:request/edit', $params));
+        }
+
+        if ($this->requestModel->update($requestId, $values, $userId)) {
+            // Optional new attachment on edit
+            if (!empty($_FILES['attachment']) && is_uploaded_file($_FILES['attachment']['tmp_name'])) {
+                $file = $_FILES['attachment'];
+                $max = \Kanboard\Plugin\RequestPlugin\Model\RequestAttachmentModel::MAX_SIZE;
+                if ($file['size'] <= $max && $file['error'] === UPLOAD_ERR_OK) {
+                    $dir = DATA_DIR . DIRECTORY_SEPARATOR . 'files' . DIRECTORY_SEPARATOR . 'requests' . DIRECTORY_SEPARATOR . $requestId;
+                    if (!is_dir($dir)) {
+                        @mkdir($dir, 0755, true);
+                    }
+                    $safeName = preg_replace('/[^a-zA-Z0-9._-]/', '_', basename($file['name']));
+                    $dest = $dir . DIRECTORY_SEPARATOR . time() . '_' . $safeName;
+                    if (@move_uploaded_file($file['tmp_name'], $dest)) {
+                        $this->requestAttachmentModel->create(
+                            $requestId,
+                            $userId,
+                            $file['name'],
+                            $dest,
+                            !empty($file['type']) ? $file['type'] : 'application/octet-stream',
+                            (int) $file['size']
+                        );
+                    }
+                }
+            }
+            $this->flash->success(t('Request updated successfully'));
+        } else {
+            $this->flash->failure(t('Unable to update request'));
+        }
+
+        return $this->response->redirect($this->helper->url->to(
+            'RequestController', 'show',
+            array('plugin' => 'RequestPlugin', 'request_id' => $requestId)
+        ));
+    }
+
+
+    /**
+     * JSON: pending inbox count for current user (badge).
+     */
+    public function inboxCount()
+    {
+        $userId = $this->userSession->getId();
+        $count = $this->requestModel->countInbox($userId);
+        return $this->response->json(array('count' => (int) $count));
+    }
+
     public function downloadAttachment()
     {
         $id = $this->request->getIntegerParam('attachment_id');
         $row = $this->requestAttachmentModel->getById($id);
-        if (!$row || !is_file($row['path'])) {
+
+        if (!$row) {
             return $this->messageModel->error(t('File not found'));
         }
-        return $this->response->file($row['path'], true, $row['filename']);
+
+        $path = $row['path'];
+        // Absolute path as stored; also try relative under DATA_DIR
+        if (!is_file($path)) {
+            $alt = DATA_DIR . DIRECTORY_SEPARATOR . ltrim(str_replace(array('\\', '/'), DIRECTORY_SEPARATOR, $path), DIRECTORY_SEPARATOR);
+            if (is_file($alt)) {
+                $path = $alt;
+            }
+        }
+        if (!is_file($path)) {
+            return $this->messageModel->error(t('File not found'));
+        }
+
+        $filename = !empty($row['filename']) ? $row['filename'] : basename($path);
+        // Sanitize filename for Content-Disposition (ASCII-safe fallback)
+        $safeName = preg_replace('/[\r\n"\\]/', '_', $filename);
+
+        $this->response->withFileDownload($safeName);
+        $this->response->send();
+
+        // Stream file (same pattern as FileViewerController::download)
+        if (ob_get_level()) {
+            @ob_end_clean();
+        }
+        $fp = fopen($path, 'rb');
+        if ($fp) {
+            fpassthru($fp);
+            fclose($fp);
+        } else {
+            readfile($path);
+        }
+        exit;
     }
 
     public function complete()
@@ -899,8 +1054,8 @@ public function save()
     }
 
     /**
-     * Document Request rule:
-     * If sender/forwarder has org level 2 or 3, also allow target role DCC (role_id = 164)
+     * Document + Other Request rule:
+     * If sender/forwarder has org level 1, 2, 3 or 4, also allow target role DCC (role_id = 164)
      * in addition to normal upward hierarchy targets.
      */
 
@@ -1013,14 +1168,22 @@ public function save()
 
     const DCC_ROLE_ID = 164;
 
+    /**
+     * Document Request + Other Request rule:
+     * Managers / roles at organizational levels 1, 2, 3, 4 must be able
+     * to see and request DCC (role_id = 164).
+     */
     protected function appendDccTargetForDocument(array $targets, $userId, $typeCode)
     {
-        if ((string) $typeCode !== 'document') {
+        $typeCode = (string) $typeCode;
+        // Apply for Document Request and Other Request
+        if ($typeCode !== 'document' && $typeCode !== 'other') {
             return $targets;
         }
 
         $level = $this->getUserOrgLevel($userId);
-        if ($level !== 2 && $level !== 3) {
+        // Levels 1, 2, 3, 4 may target DCC
+        if (!in_array($level, array(1, 2, 3, 4), true)) {
             return $targets;
         }
 

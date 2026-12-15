@@ -34,6 +34,9 @@ class Plugin extends Base
         $this->route->addRoute('/requests/users/:project_id', 'RequestController', 'users', 'RequestPlugin');
         $this->route->addRoute('/requests/complete/:request_id', 'RequestController', 'complete', 'RequestPlugin');
         $this->route->addRoute('/requests/attachment/:attachment_id', 'RequestController', 'downloadAttachment', 'RequestPlugin');
+        $this->route->addRoute('/requests/inbox-count', 'RequestController', 'inboxCount', 'RequestPlugin');
+        $this->route->addRoute('/requests/edit/:request_id', 'RequestController', 'edit', 'RequestPlugin');
+        $this->route->addRoute('/requests/update/:request_id', 'RequestController', 'update', 'RequestPlugin');
 
         $this->template->hook->attach('template:project-list:menu:after', 'RequestPlugin:layout/menu');
         $this->template->hook->attach('template:dashboard:sidebar', 'RequestPlugin:layout/menu');

@@ -1,0 +1,7 @@
+/* Hide Note field on Task Forward modal */
+.tf-forward-form label[for="note"],
+.tf-forward-form textarea#note,
+.tf-forward-form textarea[name="note"],
+.tf-forward-form .form-group:has(textarea[name="note"]) {
+    display: none !important;
+}

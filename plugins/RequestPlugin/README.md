@@ -1,23 +1,24 @@
-# Request Plugin for Kanboard
+# Request Plugin for Kanboard (v1.3)
 
 Send formal **requests** to any member of any project. Separate from tasks: requests can go upward or sideways; tasks stay for subordinates / project work.
 
 ## Features
 
-- **Inbox / Sent / All** views
-- Create request: choose **project** → searchable member list → submit
+- **Inbox / Sent / Archive / All** views
+- Create request: choose type (Document, Other, Risk, …) → role targets → submit
 - Recipient can **Accept**, **Reject**, **Forward**, **Comment**
 - Requester or holder can **Convert to Task** (once only)
-- Full **timeline** (who held it, what stage)
-- Linked task indicator when converted
-- Optional completion without converting to task
+- Full **timeline**
+- **Attachments** with download
+- **Edit** by the original creator (while open)
+- **DCC** available as target for org levels **1–4** on Document + Other requests
 
 ## Install
 
 1. Copy the `RequestPlugin` folder into `plugins/` (folder name must be `RequestPlugin`).
 2. Enable **Request** in **Settings → Plugins**.
-3. Schema is created automatically on first load.
-4. Open **Requests** from the sidebar or create via header menu **New Request**.
+3. Schema is created/updated automatically on first load.
+4. Open **Requests** from the sidebar or the project header **Request** button (with ProfessionalProjectNav).
 
 ## Workflow
 
@@ -29,14 +30,12 @@ Create → Submitted → (Forward*) → Accept / Reject
                     Completed
 ```
 
-\* Forward moves current holder to another project member.
+\* Forward moves current holder to another allowed role/member.
 
-## Database tables
+## v1.3 changes
 
-- `requests`
-- `request_comments`
-- `request_history`
+See `CHANGELOG_v1.3.md`.
 
 ## Compatibility
 
-Kanboard ≥ 1.2.0
+Kanboard ≥ 1.2.0 · works with HierarchicalRoles

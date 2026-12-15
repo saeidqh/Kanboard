@@ -1,0 +1,120 @@
+/**
+ * Professional Project Nav v1.1
+ * Compatible with WrikeTheme float layout.
+ * DO NOT force flex on ul.views — that splits the page and pushes the board.
+ */
+
+/* Hide core List button */
+ul.views > li > a.view-listing,
+ul.views > li > a[href*="TaskListController"],
+ul.views > li > a[href*="controller=TaskListController"] {
+    display: none !important;
+}
+ul.views > li[data-ppn-hidden-list="1"] {
+    display: none !important;
+}
+
+/* Request in view switcher — match existing .views li style */
+ul.views > li.ppn-request-view a {
+    color: inherit;
+    text-decoration: none;
+}
+ul.views > li.ppn-request-view.active a,
+ul.views > li.ppn-request-view a.active {
+    font-weight: bold;
+    color: #0073EA;
+}
+ul.views > li.ppn-request-view a .fa {
+    margin-right: 4px;
+}
+ul.views > li > a {
+    transition: color 0.12s ease, background-color 0.12s ease;
+}
+
+/* Top header: Request next to project selector */
+header .board-selector-container {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: nowrap;
+}
+.ppn-top-request-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 6px;
+    border: 1px solid #c5d0e0;
+    background: #fff;
+    color: #323338;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none !important;
+    white-space: nowrap;
+    flex-shrink: 0;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.ppn-top-request-btn:hover {
+    background: #ebf5ff;
+    border-color: #0073ea;
+    color: #0073ea;
+}
+.ppn-top-request-btn .fa { font-size: 14px; }
+
+body.night-mode .ppn-top-request-btn,
+body.dark .ppn-top-request-btn {
+    background: #1e2a3a;
+    border-color: #3a4a5c;
+    color: #c5d0e0;
+}
+body.night-mode .ppn-top-request-btn:hover,
+body.dark .ppn-top-request-btn:hover {
+    background: #2a3a4e;
+    border-color: #579bfc;
+    color: #579bfc;
+}
+body.night-mode ul.views > li.ppn-request-view.active a,
+body.dark ul.views > li.ppn-request-view.active a {
+    color: #579bfc;
+}
+.ppn-top-request-source { display: none !important; }
+header .ppn-top-request-btn,
+.board-selector-container .ppn-top-request-btn {
+    display: inline-flex !important;
+}
+
+/* ========== Inbox badge (red) ========== */
+.ppn-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    margin-left: 6px;
+    border-radius: 9px;
+    background: #e53e3e;
+    color: #fff !important;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    vertical-align: middle;
+    box-shadow: 0 1px 2px rgba(229, 62, 62, 0.35);
+}
+.ppn-badge-empty {
+    display: none !important;
+}
+.ppn-top-request-btn .ppn-badge {
+    margin-left: 4px;
+}
+ul.views > li.ppn-request-view a .ppn-badge {
+    position: relative;
+    top: -1px;
+}
+body.night-mode .ppn-badge,
+body.dark .ppn-badge {
+    background: #fc8181;
+    color: #1a202c !important;
+}
