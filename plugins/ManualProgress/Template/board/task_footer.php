@@ -20,9 +20,9 @@
 <?php
 // ===== Dual progress: Self (gray) + Accept (green) stacked =====
 $taskId = (int) $task['id'];
-$rawAccept = $this->task->taskMetadataModel->get($taskId, 'accept_progress', null);
-$rawManual = $this->task->taskMetadataModel->get($taskId, 'manual_progress', null);
-$rawAcceptBy = $this->task->taskMetadataModel->get($taskId, 'accept_by', null);
+$rawAccept = \Kanboard\Plugin\ManualProgress\Plugin::readMetadata($this->task->taskMetadataModel, $taskId, 'accept_progress', null);
+$rawManual = \Kanboard\Plugin\ManualProgress\Plugin::readMetadata($this->task->taskMetadataModel, $taskId, 'manual_progress', null);
+$rawAcceptBy = \Kanboard\Plugin\ManualProgress\Plugin::readMetadata($this->task->taskMetadataModel, $taskId, 'accept_by', null);
 
 $hasManual = ($rawManual !== null && $rawManual !== '');
 $hasAccept = ($rawAccept !== null && $rawAccept !== '');
@@ -30,7 +30,7 @@ $manualPct = $hasManual ? max(0, min(100, (int) $rawManual)) : 0;
 $acceptPct = $hasAccept ? max(0, min(100, (int) $rawAccept)) : 0;
 
 $accepterName = '';
-$rawAcceptByName = $this->task->taskMetadataModel->get($taskId, 'accept_by_name', null);
+$rawAcceptByName = \Kanboard\Plugin\ManualProgress\Plugin::readMetadata($this->task->taskMetadataModel, $taskId, 'accept_by_name', null);
 if ($rawAcceptByName !== null && $rawAcceptByName !== '') {
     $accepterName = (string) $rawAcceptByName;
 } elseif (!empty($rawAcceptBy) && (int) $rawAcceptBy > 0) {
@@ -38,10 +38,6 @@ if ($rawAcceptByName !== null && $rawAcceptByName !== '') {
         $u = $this->app->db->table('users')->eq('id', (int) $rawAcceptBy)->findOne();
         if ($u) {
             $accepterName = !empty($u['name']) ? $u['name'] : $u['username'];
-            try {
-                $this->task->taskMetadataModel->save($taskId, array('accept_by_name' => $accepterName));
-            } catch (Exception $e2) {
-            }
         }
     } catch (Exception $e) {
         $accepterName = '';

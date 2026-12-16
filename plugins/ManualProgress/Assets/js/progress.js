@@ -1,5 +1,5 @@
 /**
- * Manual Progress 1.4 — dual bar UI helpers (no auto-prompt on Done leave).
+ * Manual Progress 1.4 — dual bar UI helpers.
  */
 (function ($) {
     'use strict';

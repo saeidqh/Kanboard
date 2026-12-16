@@ -18,7 +18,7 @@ class ManualProgressController extends BaseController
         $userId = (int) $this->userSession->getId();
 
         // Only current owner (assignee) or admin may set self-reported progress
-        if (!$this->userSession->isAdmin() && (int) $task['owner_id'] !== $userId) {
+        if (!$this->helper->progressPermission->canSelf($task, $userId)) {
             if ($this->request->isAjax()) {
                 $this->response->json(array('ok' => false, 'message' => 'Not allowed'), 403);
                 return;
@@ -37,8 +37,7 @@ class ManualProgressController extends BaseController
         }
 
         $pct = max(0, min(100, $pct));
-        $this->writeMeta($task['id'], Plugin::META_PROGRESS, (string) $pct);
-        $this->writeMeta($task['id'], Plugin::META_PROMPT, '0');
+        if (!$this->storeProgress($task, 'self', $pct, $userId)) return $this->saveFailure($task);
 
         $this->logActivity($task, 'manual_progress', $pct);
 
@@ -85,14 +84,7 @@ class ManualProgressController extends BaseController
         }
 
         $pct = max(0, min(100, $pct));
-        $this->writeMeta($task['id'], Plugin::META_ACCEPT, (string) $pct);
-        $this->writeMeta($task['id'], Plugin::META_ACCEPT_BY, (string) $userId);
-        $u = $this->userModel->getById($userId);
-        $accepterName = '';
-        if ($u) {
-            $accepterName = !empty($u['name']) ? $u['name'] : $u['username'];
-            $this->writeMeta($task['id'], Plugin::META_ACCEPT_BY_NAME, (string) $accepterName);
-        }
+        if (!$this->storeProgress($task, 'accept', $pct, $userId)) return $this->saveFailure($task);
 
         $this->logActivity($task, 'accept_progress', $pct);
 
@@ -110,7 +102,7 @@ class ManualProgressController extends BaseController
     }
 
     /**
-     * AJAX check — always needs_prompt = false (popup disabled).
+     * AJAX progress status.
      */
     public function check()
     {
@@ -119,76 +111,37 @@ class ManualProgressController extends BaseController
         $payload['ok'] = true;
         $payload['task_id'] = (int) $task['id'];
         $payload['project_id'] = (int) $task['project_id'];
-        $payload['needs_prompt'] = false;
         $this->response->json($payload);
     }
 
-    public function prompt()
-    {
-        // Popup disabled — redirect to task
-        $task = $this->getTask();
-        return $this->redirectTask($task);
-    }
 
-    /**
-     * Direct manager = last user who forwarded TO current owner.
-     * Fallback: creator if no forward chain. Admin always allowed.
-     * Hierarchical parent role of owner also allowed.
-     */
     protected function canAcceptProgress(array $task, $userId)
     {
-        if ($this->userSession->isAdmin()) {
-            return true;
-        }
-        if ($userId <= 0) {
-            return false;
-        }
+        return $this->helper->progressPermission->canAccept($task, $userId);
+    }
 
-        try {
-            if (isset($this->taskForwardChainModel)) {
-                $row = $this->taskForwardChainModel->getDirectForwarderTo($task['id'], (int) $task['owner_id']);
-                if ($row && (int) $row['from_user_id'] === $userId) {
-                    return true;
-                }
-            }
-        } catch (\Exception $e) {
+    protected function storeProgress(array $task, $type, $pct, $uid)
+    {
+        $model = new \Kanboard\Plugin\ManualProgress\Model\ProgressHistoryModel($this->container);
+        return $model->saveProgress($task, $type, $pct, $uid);
+    }
+
+    protected function saveFailure(array $task)
+    {
+        if ($this->request->isAjax()) {
+            $this->response->json(array('ok'=>false,'message'=>'Progress could not be saved'), 500);
+            return;
         }
-
-        // If never forwarded: creator may accept (when not the owner)
-        if ((int) $task['creator_id'] === $userId && (int) $task['owner_id'] !== $userId) {
-            return true;
-        }
-
-        // Hierarchical: current user holds a parent role of the owner's role
-        try {
-            $helper = new \Kanboard\Plugin\HierarchicalRoles\Helper\HierarchicalRoleHelper($this->container);
-            $roleUserModel = new \Kanboard\Plugin\HierarchicalRoles\Model\HierarchicalRoleUserModel($this->container);
-            $roleModel = new \Kanboard\Plugin\HierarchicalRoles\Model\HierarchicalRoleModel($this->container);
-
-            $ownerRoleId = $roleUserModel->getRoleIdForUser($task['project_id'], (int) $task['owner_id']);
-            $myRoleId = $roleUserModel->getRoleIdForUser($task['project_id'], $userId);
-            if ($ownerRoleId && $myRoleId) {
-                $ownerRole = $roleModel->getById($ownerRoleId);
-                $walk = $ownerRole;
-                while ($walk && !empty($walk['parent_id'])) {
-                    if ((int) $walk['parent_id'] === (int) $myRoleId) {
-                        return true;
-                    }
-                    $walk = $roleModel->getById($walk['parent_id']);
-                }
-            }
-        } catch (\Exception $e) {
-        }
-
-        return false;
+        $this->flash->failure(t('Progress could not be saved'));
+        return $this->redirectTask($task);
     }
 
     protected function buildProgressPayload($taskId)
     {
-        $manual = $this->taskMetadataModel->get($taskId, Plugin::META_PROGRESS, null);
-        $accept = $this->taskMetadataModel->get($taskId, Plugin::META_ACCEPT, null);
-        $acceptBy = $this->taskMetadataModel->get($taskId, Plugin::META_ACCEPT_BY, null);
-        $acceptByName = $this->taskMetadataModel->get($taskId, Plugin::META_ACCEPT_BY_NAME, null);
+        $manual = Plugin::readMetadata($this->taskMetadataModel, $taskId, Plugin::META_PROGRESS);
+        $accept = Plugin::readMetadata($this->taskMetadataModel, $taskId, Plugin::META_ACCEPT);
+        $acceptBy = Plugin::readMetadata($this->taskMetadataModel, $taskId, Plugin::META_ACCEPT_BY);
+        $acceptByName = Plugin::readMetadata($this->taskMetadataModel, $taskId, Plugin::META_ACCEPT_BY_NAME);
         $display = Plugin::displayProgress($this->taskMetadataModel, $taskId);
 
         $accepterName = '';
@@ -224,32 +177,6 @@ class ManualProgressController extends BaseController
                     'changes' => array($type => $pct . '%'),
                 )
             );
-        } catch (\Exception $e) {
-        }
-    }
-
-    protected function writeMeta($taskId, $name, $value)
-    {
-        try {
-            $this->taskMetadataModel->save($taskId, array($name => $value));
-        } catch (\Exception $e) {
-        }
-
-        $read = $this->taskMetadataModel->get($taskId, $name, null);
-        if ((string) $read === (string) $value) {
-            return;
-        }
-
-        try {
-            $this->db->table('task_has_metadata')
-                ->eq('task_id', $taskId)
-                ->eq('name', $name)
-                ->remove();
-            $this->db->table('task_has_metadata')->insert(array(
-                'task_id' => $taskId,
-                'name' => $name,
-                'value' => $value,
-            ));
         } catch (\Exception $e) {
         }
     }
