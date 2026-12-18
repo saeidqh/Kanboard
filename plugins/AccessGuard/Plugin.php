@@ -12,6 +12,9 @@ class Plugin extends Base
         // ۱. تزریق CSS فقط و فقط برای کاربران با نقش Expert درون پروژه
         $this->template->hook->attach('template:layout:head', 'AccessGuard:guard/head');
 
+        // Override subtask timer to show for assignee even without full edit permission
+        $this->template->setTemplateOverride('subtask/timer', 'AccessGuard:subtask/timer');
+
         // ۲. هوک امنیتی سرور برای جلوگیری از ایجاد تسک
         $this->hook->on('controller:before', function ($controllerName, $actionName) {
             if ($controllerName === 'TaskCreationController') {

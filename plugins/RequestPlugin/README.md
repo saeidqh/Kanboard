@@ -39,3 +39,6 @@ See `CHANGELOG_v1.3.md`.
 ## Compatibility
 
 Kanboard ≥ 1.2.0 · works with HierarchicalRoles
+
+## 1.4.0
+See CHANGELOG_v1.4.md for additive migration, permissions, soft-delete behavior, edit fixes and companion Board/ExecutiveReports integration.

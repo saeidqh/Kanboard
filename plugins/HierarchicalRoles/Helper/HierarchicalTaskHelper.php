@@ -12,8 +12,22 @@ class HierarchicalTaskHelper extends TaskHelper
 {
     public function renderAssigneeField(array $users, array $values, array $errors = array(), array $attributes = array())
     {
+        // Read the saved pair only in the single-task Edit form.
+        $currentAssignment = $this->getEditAssignment($values);
         if (isset($values['project_id']) && ! $this->helper->projectRole->canChangeAssignee($values)) {
-            return '';
+            if ($currentAssignment === null) {
+                return '';
+            }
+            // An editor without reassignment permission can see the current
+            // owner; the fields are disabled and never submitted.
+            return '<label for="form-owner_id">' . t('Assignee') . '</label>'
+                . '<select id="form-owner_id" disabled><option selected>'
+                . htmlspecialchars($currentAssignment['person_label'], ENT_QUOTES, 'UTF-8')
+                . '</option></select>'
+                . '<label for="hr-task-role-select">' . t('Role + Project') . '</label>'
+                . '<select id="hr-task-role-select" disabled><option selected>'
+                . htmlspecialchars($currentAssignment['target']['label'], ENT_QUOTES, 'UTF-8')
+                . '</option></select>';
         }
 
         $userId = (int) $this->userSession->getId();
@@ -40,7 +54,11 @@ class HierarchicalTaskHelper extends TaskHelper
             $roleTargets = array();
         }
 
+        // The saved assignment is not necessarily in the user's assignable
+        // subtree (for example, after a forward or an organizational change).
+        // Only the single-task Edit form receives this display-only fallback.
         $selectedUserId = isset($values['owner_id']) ? (int) $values['owner_id'] : 0;
+        $selectedPersonValue = (string) $selectedUserId;
         $selectedRoleKey = '';
         if (!empty($values['owner_role_id'])) {
             $rid = (int) $values['owner_role_id'];
@@ -50,6 +68,11 @@ class HierarchicalTaskHelper extends TaskHelper
                     break;
                 }
             }
+        }
+
+        if ($currentAssignment !== null) {
+            $selectedPersonValue = $currentAssignment['person_value'];
+            $selectedRoleKey = $currentAssignment['target']['key'];
         }
 
         $assignableUrl = $this->helper->url->href('HierarchicalRoleController', 'assignableTargets', array('plugin' => 'HierarchicalRoles'));
@@ -66,8 +89,8 @@ class HierarchicalTaskHelper extends TaskHelper
                 . '" data-assignable-url="' . htmlspecialchars($assignableUrl, ENT_QUOTES, 'UTF-8') . '">';
         } elseif ($needActing && count($actingOptions) > 1) {
             $html .= '<div class="hr-acting-as-box">';
-            $html .= '<label for="hr-acting-as">' . t('Create as role') . ' *</label>';
-            $html .= '<select id="hr-acting-as" name="hr_acting_as" required class="hr-acting-as"';
+            $html .= '<label for="hr-acting-as">' . t('Create as role') . ($currentAssignment === null ? ' *' : '') . '</label>';
+            $html .= '<select id="hr-acting-as" name="hr_acting_as"' . ($currentAssignment === null ? ' required' : '') . ' class="hr-acting-as"';
             $html .= ' data-assignable-url="' . htmlspecialchars($assignableUrl, ENT_QUOTES, 'UTF-8') . '">';
             $html .= '<option value="">— ' . t('Select your role') . ' —</option>';
             foreach ($actingOptions as $ak => $alabel) {
@@ -77,22 +100,34 @@ class HierarchicalTaskHelper extends TaskHelper
                 $html .= '</option>';
             }
             $html .= '</select></div>';
-            $roleTargets = array();
+            // On Edit an already selected acting context may still offer its
+            // normal targets; it is not required to keep the saved assignment.
+            if ($currentAssignment === null || !$actingKey) {
+                $roleTargets = array();
+            }
         }
 
         $targetsJson = $this->targetsToJson($roleTargets);
 
         $html .= '<div class="hr-role-user-row" data-hr-person-first="task" data-hr-targets="'
-            . htmlspecialchars($targetsJson, ENT_QUOTES, 'UTF-8') . '">';
+            . htmlspecialchars($targetsJson, ENT_QUOTES, 'UTF-8') . '"';
+        if ($currentAssignment !== null) {
+            $html .= ' data-hr-current-assignment="' . htmlspecialchars(json_encode($currentAssignment, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') . '"';
+        }
+        $html .= '>';
 
         // 1) Person first
         $html .= '<div class="hr-field">';
         $html .= '<label for="form-owner_id">' . t('Assignee') . '</label>';
         $html .= '<select name="owner_id" id="form-owner_id" class="hr-person-select hr-user-select"';
-        $html .= ' data-selected="' . (int) $selectedUserId . '"';
+        $html .= ' data-selected="' . htmlspecialchars($selectedPersonValue, ENT_QUOTES, 'UTF-8') . '"';
         $html .= ' data-placeholder="' . htmlspecialchars(t('Select person'), ENT_QUOTES, 'UTF-8') . '"';
         $html .= ' data-vacant-label="' . htmlspecialchars(t('Vacant roles (no person)'), ENT_QUOTES, 'UTF-8') . '">';
         $html .= '<option value="">— ' . t('Select person') . ' —</option>';
+        if ($currentAssignment !== null) {
+            $html .= '<option value="' . htmlspecialchars($selectedPersonValue, ENT_QUOTES, 'UTF-8') . '" selected>'
+                . htmlspecialchars($currentAssignment['person_label'], ENT_QUOTES, 'UTF-8') . '</option>';
+        }
         $html .= '</select>';
         $html .= '</div>';
 
@@ -103,8 +138,15 @@ class HierarchicalTaskHelper extends TaskHelper
         $html .= ' data-selected="' . htmlspecialchars($selectedRoleKey, ENT_QUOTES, 'UTF-8') . '"';
         $html .= ' data-placeholder="' . htmlspecialchars(t('Select role'), ENT_QUOTES, 'UTF-8') . '">';
         $html .= '<option value="">— ' . t('Select person first') . ' —</option>';
+        if ($currentAssignment !== null) {
+            $target = $currentAssignment['target'];
+            $html .= '<option value="' . htmlspecialchars($target['key'], ENT_QUOTES, 'UTF-8') . '" data-role-id="' . ($target['role_id'] ?: '') . '" data-project-id="' . (int) $target['project_id'] . '" data-vacant="' . ($target['is_vacant'] ? '1' : '0') . '" selected>'
+                . htmlspecialchars($target['label'], ENT_QUOTES, 'UTF-8') . '</option>';
+        }
         $html .= '</select>';
-        $roleIdVal = !empty($values['owner_role_id']) ? (int) $values['owner_role_id'] : '';
+        $roleIdVal = $currentAssignment !== null
+            ? ($currentAssignment['target']['role_id'] ?: '')
+            : (!empty($values['owner_role_id']) ? (int) $values['owner_role_id'] : '');
         $html .= '<input type="hidden" name="owner_role_id" id="hr-owner-role-id" class="hr-owner-role-id" value="' . $roleIdVal . '">';
         $html .= '<p class="hr-vacant-hint" id="hr-vacant-hint" style="display:none;">';
         $html .= t('This role is vacant – task will be assigned to the role itself');
@@ -124,6 +166,47 @@ class HierarchicalTaskHelper extends TaskHelper
 </style>';
 
         return $html;
+    }
+
+    /**
+     * Read the persisted person/role pair independently of assignable targets.
+     * Never add this fallback to the server-side permission/target catalogue.
+     */
+    protected function getEditAssignment(array $values)
+    {
+        if (strcasecmp($this->router->getController(), 'TaskModificationController') !== 0
+            || !in_array(strtolower($this->router->getAction()), array('edit', 'update'), true)
+            || empty($values['id'])) {
+            return null;
+        }
+
+        $task = $this->taskFinderModel->getDetails((int) $values['id']);
+        if (empty($task)) {
+            return null;
+        }
+
+        $uid = (int) $task['owner_id'];
+        $rid = !empty($task['owner_role_id']) ? (int) $task['owner_role_id'] : 0;
+        $role = $rid > 0 ? $this->db->table('plugin_hierarchical_roles')->eq('id', $rid)->findOne() : null;
+        $projectId = $role ? (int) $role['project_id'] : (int) $task['project_id'];
+        $vacant = $uid === 0 && $rid > 0;
+        $name = $uid > 0
+            ? (!empty($task['assignee_name']) ? $task['assignee_name'] : (!empty($task['assignee_username']) ? $task['assignee_username'] : '#' . $uid))
+            : ($vacant ? t('Vacant roles (no person)') : t('Unassigned'));
+        $roleLabel = $rid > 0 ? ($role ? $role['title'] : '#' . $rid) : t('No role');
+
+        return array(
+            'person_value' => $vacant ? '__vacant__' : (string) $uid,
+            'person_label' => $name,
+            'target' => array(
+                'key' => $rid > 0 ? $projectId . ':' . $rid : '__current_no_role__',
+                'label' => $roleLabel,
+                'role_id' => $rid,
+                'project_id' => $projectId,
+                'is_vacant' => $vacant,
+                'users' => $vacant ? array() : array(array('id' => $uid, 'name' => $name)),
+            ),
+        );
     }
 
     /**

@@ -42,11 +42,13 @@ input[name="search"],
 .fa-user,
 .fa-folder,
 .fa-calendar {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 .project-header .dropdown-component > .dropdown > a.action-menu[title="Configure this project"] {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 /* ۲. پروفایل کاربر در هدر */
@@ -55,19 +57,22 @@ header .dropdown > a.dropdown-menu-link-icon {
 }
 
 header .dropdown > .dropdown-menu {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 .dropdown-submenu-open li:has(a[href*="dashboard"]),
 .dropdown-submenu-open li:has(a[href*="/projects"]),
 .dropdown-submenu-open li:has(a[href*="docs.kanboard.org"]),
 .dropdown-submenu-open li:has(a[href*="/user/show/"]) {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 /* غیرفعال کردن کلیک و حذف فلش شماره تسک */
 .table-list-row .dropdown > a.dropdown-menu-link-icon.dropdown-menu i.fa-caret-down {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 .table-list-row .dropdown > a.dropdown-menu-link-icon.dropdown-menu {
@@ -88,13 +93,16 @@ header .dropdown > .dropdown-menu {
 }
 
 .task-summary-column a[href*="/board/"] {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 /* ساب‌تسک‌ها */
-label[for="form-user_id"],
-select#form-user_id {
-    display: none !important;
+/* hierarchical subtask assignee enabled
+   label[for="form-user_id"],
+   select#form-user_id {
+       display: none !important;
+*/
 }
 
 table.subtasks-table thead {
@@ -113,12 +121,14 @@ table.subtasks-table th {
 
 .sidebar li:has(a[href*="/position/show"]),
 .sidebar a[href*="/position/show"] {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 .sidebar ul li a[href*="/user/password"],
 .sidebar ul li:has(a[href*="/user/password"]) {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 /* دکمه‌های مدیریت و ادیت */
@@ -129,20 +139,24 @@ a[href*="gantt"],
 a[href*="project/create"],
 a[href*="TaskCreationController"],
 .board-add-icon {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 .subtasks-table .dropdown > a.dropdown-menu-link-icon {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 #main .views-switcher-component a.view-gantt,
 .views li:has(a.view-gantt) {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 a.js-subtask-toggle-status {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 /* تب‌های بالای پروژه */
@@ -154,7 +168,8 @@ a.js-subtask-toggle-status {
 .activity-header ul.nav.nav-tabs li:has(a[href*="OverviewController"]),
 .activity-header ul.nav.nav-tabs li:has(a[href*="GanttController"]),
 .activity-header ul.nav.nav-tabs li:has(a[href*="Documentation"]) {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 /* تب‌ها در تسک */
@@ -162,7 +177,8 @@ a.js-subtask-toggle-status {
 .views li:has(a.view-list),
 a.view-overview,
 a.view-list {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 .views li a.view-board {
@@ -171,24 +187,29 @@ a.view-list {
 
 .task-board-header a[href*="edit"],
 .task-board-header .fa-edit {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 .sidebar #dashboard a[href*="dashboard"],
 .sidebar li:has(a[href*="dashboard"]) {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 .page-header a[href*="projects"] {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 .page-header a[href*="my-activity"] {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 .table-list-row .table-list-details {
-    display: none !important;
+       display: none !important;
+*/
 }
 </style>
 <?php endif; ?>

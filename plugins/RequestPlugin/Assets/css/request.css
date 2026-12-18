@@ -1240,3 +1240,77 @@ li a .req-inbox-badge,
 .req-edit-link .btn {
     margin-right: 8px;
 }
+
+/* Request-level soft delete: visible but separate from routine workflow actions. */
+.req-delete-action { margin-inline-start: 8px; }
+.req-delete-button, .req-delete-confirm .btn-red {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: #be123c; border-color: #be123c; color: #fff !important;
+    font-weight: 600; border-radius: 7px; padding: 7px 12px;
+}
+.req-delete-button:hover, .req-delete-confirm .btn-red:hover { background: #9f1239; border-color: #9f1239; }
+.req-delete-confirm { max-width: 620px; margin: 18px auto; padding: 24px; }
+.req-delete-confirm-heading { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.req-delete-confirm-heading h3 { margin: 4px 0 0; overflow-wrap: anywhere; }
+.req-delete-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 42px; height: 42px; border-radius: 10px; background: #ffe4e6; color: #be123c; font-size: 20px; }
+.req-delete-confirm-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.req-edit-specific { margin: 16px 0; padding-top: 12px; border-top: 1px solid #aab1bc66; }
+
+/* Request cards: quick delete is a sibling of the detail link, not nested. */
+.req-card-shell { position: relative; margin-bottom: 10px; }
+.req-card-shell .req-card { margin-bottom: 0; }
+.req-card-has-delete .req-card { padding-inline-end: 50px; }
+.req-card-shell > .req-confirm-action { position: absolute; top: 9px; inset-inline-end: 9px; }
+.req-confirm-action form[hidden] { display: none !important; }
+.req-trash-link, .req-remove-selected {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; border-radius: 8px; border: 1px solid #fecaca;
+  background: #fff1f2; color: #b91c1c !important; text-decoration: none !important;
+  font-size: 15px; cursor: pointer; flex-shrink: 0;
+}
+.req-trash-link:hover, .req-remove-selected:hover { background: #fee2e2; border-color: #ef4444; }
+.req-trash-link:focus-visible, .req-remove-selected:focus-visible { outline: 2px solid #dc2626; outline-offset: 2px; }
+.req-file-picker { margin: 8px 0 12px; }
+.req-file-label { display: block; font-weight: 600; }
+.req-file-label input[type=file] { display: block; max-width: 100%; margin: 8px 0; }
+.req-selected-files, .req-doc-list { list-style: none; margin: 8px 0; padding: 0; }
+.req-selected-files li, .req-doc-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 10px; border: 1px solid rgba(148,163,184,.32); border-radius: 8px; margin: 5px 0;
+}
+.req-selected-files li span, .req-doc-info { min-width: 0; overflow-wrap: anywhere; }
+.req-remove-selected { font-size: 20px; height: 28px; width: 28px; }
+.req-documents { margin: 16px 0; }
+.req-documents h3 { display: flex; align-items: center; gap: 7px; }
+.req-doc-count { background: #dbeafe; color: #1d4ed8; padding: 2px 8px; border-radius: 12px; font-size: 12px; }
+.req-doc-group { margin: 12px 0; padding: 10px; border: 1px solid rgba(148,163,184,.35); border-radius: 10px; }
+.req-doc-owner { font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.req-doc-owner small, .req-doc-meta { opacity: .75; font-size: 12px; }
+.req-doc-meta { margin-top: 4px; }
+.req-doc-upload { margin-top: 12px; padding: 12px; border: 1px dashed #94a3b8; border-radius: 10px; }
+
+/* Edit uses the same modal, type header, sections, fields and actions as creation. */
+.req-form input[type=number] {
+  width: 100%; box-sizing: border-box; padding: 8px 10px;
+  border: 1px solid #cfd8dc; border-radius: 8px; font-size: 13px;
+  background: #fff;
+}
+.req-edit-modal .req-readonly-field {
+  min-height: 36px; box-sizing: border-box; padding: 8px 10px;
+  background: rgba(148,163,184,.12); border: 1px solid rgba(148,163,184,.35);
+  border-radius: 8px; font-size: 13px; overflow-wrap: anywhere;
+}
+.req-edit-modal .req-readonly-field .fa { margin-inline-end: 6px; }
+.req-edit-modal .req-edit-existing { margin-top: 16px; }
+.req-edit-modal .req-documents { margin-top: 0; }
+.req-edit-modal .req-edit-errors:not([hidden]), .req-create-errors:not([hidden]) {
+  border: 1px solid #fecaca; border-radius: 8px; background: #fef2f2;
+  color: #991b1b; padding: 10px 12px; margin-bottom: 12px;
+}
+.req-edit-errors[hidden] { display: none !important; }
+.req-edit-modal .req-impact-toggle { display: flex; gap: 8px; align-items: center; }
+.req-edit-modal .req-edit-cancel { padding: 9px 16px; border-radius: 8px; align-self: center; }
+.req-edit-modal .req-row-2 > *, .req-form-modal .req-row-2 > * { min-width: 0; }
+.req-recipient-help { margin: 0 0 8px; color: #607d8b; }
+.req-recipient-required[hidden] { display: none !important; }
+.req-edit-modal .req-form-actions button:disabled { opacity: .6; cursor: wait; }

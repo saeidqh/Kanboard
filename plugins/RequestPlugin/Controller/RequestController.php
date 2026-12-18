@@ -3,6 +3,8 @@
 namespace Kanboard\Plugin\RequestPlugin\Controller;
 
 use Kanboard\Controller\BaseController;
+use Kanboard\Core\Controller\AccessForbiddenException;
+use Kanboard\Core\Controller\PageNotFoundException;
 use Kanboard\Plugin\RequestPlugin\Model\RequestModel;
 
 class RequestController extends BaseController
@@ -220,7 +222,7 @@ class RequestController extends BaseController
                 $lookups['document_types'] = $lm->getDocumentTypes();
                 $lookups['areas'] = $lm->getAreas();
                 $lookups['disciplines'] = $lm->getDisciplines();
-                $lookups['departments'] = $lm->getDepartments($projectId ?: 0);
+                $lookups['departments'] = $lm->getDepartments($lockProject ? $projectId : 0);
             } catch (\Exception $e) {
             }
         }
@@ -250,79 +252,186 @@ class RequestController extends BaseController
         return $this->response->html($this->helper->layout->app('RequestPlugin:request/form_page', $params));
     }
 
-public function save()
+    /** Convert the Gregorian value posted by the date picker to SQL DATE. */
+    protected function normalizeRequestDate($value)
     {
+        if (!is_scalar($value)) {
+            return false;
+        }
+        $value = trim((string) $value);
+        if ($value === '') {
+            return '';
+        }
+        $formats = array_unique(array('Y-m-d', $this->dateParser->getUserDateFormat(), 'Y/m/d'));
+        foreach ($formats as $format) {
+            $date = \DateTime::createFromFormat('!' . $format, $value);
+            $errors = \DateTime::getLastErrors();
+            if ($date && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0))
+                && $date->format($format) === $value) {
+                return $date->format('Y-m-d');
+            }
+        }
+        return false;
+    }
+
+    /** Determine an actual role of the creator in the selected project, if unambiguous. */
+    protected function selfOwnerRole($projectId, $userId)
+    {
+        try {
+            $helper = $this->helper->hierarchicalRoleHelper;
+            $active = $helper->getActiveContext();
+            $roles = array();
+            foreach ($helper->getUserRoleContexts($userId) as $ctx) {
+                if ((int) $ctx['project_id'] === (int) $projectId && !empty($ctx['role_id'])) {
+                    $roles[(int) $ctx['role_id']] = true;
+                }
+            }
+            if (($active['mode'] ?? '') === 'role' && (int) ($active['project_id'] ?? 0) === (int) $projectId
+                && isset($roles[(int) ($active['role_id'] ?? 0)])) {
+                return (int) $active['role_id'];
+            }
+            return count($roles) === 1 ? (int) key($roles) : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    public function save()
+    {
+        if (!$this->request->isPost()) {
+            throw new AccessForbiddenException();
+        }
+        if ($this->uploadBodyTooLarge()) {
+            $this->flash->failure(t('The upload exceeds the server request size limit. No request was created.'));
+            return $this->response->redirect($this->helper->url->to('RequestController', 'create', array('plugin' => 'RequestPlugin')));
+        }
         $values = $this->request->getValues();
+        if (empty($values)) {
+            throw new AccessForbiddenException();
+        }
         $userId = $this->userSession->getId();
 
         $errors = array();
-        if (empty($values['title'])) {
-            $errors['title'] = array(t('Title is required'));
+        foreach ($values as $key => $value) {
+            if ($key !== 'impact' && !is_scalar($value)) {
+                $values[$key] = '';
+                $errors[$key] = array(t('Invalid value'));
+            }
         }
-        if (empty($values['owner_role_id'])) {
-            $errors['owner_role_id'] = array(t('Role is required'));
-            $errors['assignee_id'] = array(t('Select a role (required)'));
+        $values['title'] = trim($values['title'] ?? '');
+        if ($values['title'] === '' || mb_strlen($values['title']) > 255) {
+            $errors['title'] = array(t('Title is required (maximum 255 characters)'));
         }
-        $typeCode = !empty($values['request_type']) ? $values['request_type'] : 'other';
-        // Impact assessment is OPTIONAL for Issue Register; still required for Risk
-        if ($typeCode === 'risk') {
-            $dims = $this->requestTypeModel->getDimensions($typeCode);
+        $typeCode = !empty($values['request_type']) ? (string) $values['request_type'] : 'other';
+        $type = $this->requestTypeModel->getByCode($typeCode);
+        if (!$type || empty($type['is_active'])) {
+            throw new AccessForbiddenException();
+        }
+        // Validate the selected project even when the recipient is omitted.
+        $projects = $this->getProjectsForCurrentUser();
+        $projectId = (int) ($values['project_id'] ?? 0);
+        if ($projectId <= 0 || !in_array($projectId, array_map('intval', array_column($projects, 'id')), true)) {
+            $errors['project_id'] = array(t('Select a project you have access to'));
+        }
+        $sourceTaskId = (int) ($values['source_task_id'] ?? 0);
+        if ($sourceTaskId > 0) {
+            $sourceTask = $this->taskFinderModel->getById($sourceTaskId);
+            if (!$sourceTask || (int) $sourceTask['project_id'] !== $projectId) {
+                throw new AccessForbiddenException();
+            }
+        }
+        $values['source_task_id'] = $sourceTaskId;
+        $recipient = trim((string) ($values['assignee_id'] ?? ''));
+        $roleInput = trim((string) ($values['owner_role_id'] ?? ''));
+        $ownerRoleId = (int) $roleInput;
+        $assigneeId = (int) $recipient;
+        // A truly empty recipient is personal work, not a vacant role.
+        $keepInInbox = ($recipient === '' || $recipient === '0') && ($roleInput === '' || $roleInput === '0');
+        if (!$keepInInbox) {
+            if ($ownerRoleId <= 0 || !ctype_digit($roleInput)
+                || ($recipient !== '__vacant__' && (!ctype_digit($recipient) || $assigneeId <= 0))) {
+                $errors['assignee_id'] = array(t('Select both a recipient and a role, or leave both empty'));
+            } elseif (!isset($errors['project_id'])
+                && !$this->assertRequestableTarget($userId, $projectId, $ownerRoleId, $assigneeId, $typeCode)) {
+                $errors['assignee_id'] = array(t('Selected role/person is not allowed by organizational structure'));
+            }
+        }
+        if (isset($values['external_reference']) && mb_strlen($values['external_reference']) > 128) {
+            $errors['external_reference'] = array(t('Maximum 128 characters'));
+        }
+        foreach (array('due_date', 'needed_by', 'start_date') as $field) {
+            if (isset($values[$field])) {
+                $normalized = $this->normalizeRequestDate($values[$field]);
+                if ($normalized === false) {
+                    $errors[$field] = array(t('Invalid date'));
+                } else {
+                    $values[$field] = $normalized;
+                }
+            }
+        }
+        if ($typeCode === 'document') {
+            if (!empty($values['doc_subtype']) && !in_array($values['doc_subtype'], array('document', 'non_document'), true)) {
+                $errors['doc_subtype'] = array(t('Invalid request branch'));
+            }
+            $lookupTables = array('document_type_id' => 'request_document_types', 'area_id' => 'request_areas',
+                'discipline_id' => 'request_disciplines', 'department_id' => 'plugin_departments');
+            foreach ($lookupTables as $field => $table) {
+                if (!empty($values[$field])) {
+                    $selection = $this->db->table($table)->eq('id', (int) $values[$field])->eq('is_active', 1);
+                    if ($field === 'department_id') {
+                        $selection->eq('project_id', $projectId);
+                    }
+                    if (!ctype_digit((string) $values[$field]) || !$selection->findOne()) {
+                        $errors[$field] = array(t('Invalid selection'));
+                    }
+                }
+            }
+            if (isset($values['man_hours']) && $values['man_hours'] !== ''
+                && (!is_numeric($values['man_hours']) || (float) $values['man_hours'] < 0 || (float) $values['man_hours'] > 99999999.99)) {
+                $errors['man_hours'] = array(t('Invalid man-hours'));
+            }
+        }
+        if ($typeCode === 'risk' || $typeCode === 'issue') {
+            $dimensions = $this->requestTypeModel->getDimensions($typeCode);
+            $levels = array_column($this->requestTypeModel->getLevels(), 'code');
             $impact = isset($values['impact']) && is_array($values['impact']) ? $values['impact'] : array();
-            foreach ($dims as $dim) {
-                if (empty($impact[$dim['code']])) {
-                    $errors['impact'] = array(t('All impact fields are required'));
+            foreach ($dimensions as $dim) {
+                $selected = $impact[$dim['code']] ?? '';
+                if (!is_string($selected) || ($selected !== '' && !in_array($selected, $levels, true))
+                    || ($selected === '' && $typeCode === 'risk')) {
+                    $errors['impact'] = array(t('Select valid impact levels (all dimensions are required for Risk).'));
                     break;
                 }
             }
         }
-        if (empty($values['project_id'])) {
-            $errors['project_id'] = array(t('Project is required'));
-        }
-        // owner_role_id from hierarchical form
-        if (!empty($values['owner_role_id'])) {
-            $values['owner_role_id'] = (int) $values['owner_role_id'];
-        }
-        if (!empty($values['source_task_id'])) {
-            $values['source_task_id'] = (int) $values['source_task_id'];
-        }
-
-        // Assignee required unless vacant role (assignee_id can be 0)
-        $assigneeId = isset($values['assignee_id']) ? (int) $values['assignee_id'] : 0;
-        $ownerRoleId = !empty($values['owner_role_id']) ? (int) $values['owner_role_id'] : 0;
-
-        if ($assigneeId <= 0 && $ownerRoleId <= 0) {
-            $errors['assignee_id'] = array(t('Select a role and recipient'));
-        }
-
-        // Org hierarchy validation (reverse of Forward)
-        if (!empty($values['project_id']) && ($assigneeId > 0 || $ownerRoleId > 0)) {
-            $projectId = (int) $values['project_id'];
-            $ok = $this->assertRequestableTarget($userId, $projectId, $ownerRoleId, $assigneeId, $typeCode);
-            if (!$ok) {
-                $errors['assignee_id'] = array(t('Selected role/person is not allowed by organizational structure'));
-            }
-        }
-
         if (!empty($errors)) {
-            $projects = $this->getProjectsForCurrentUser();
-            $pid = !empty($values['project_id']) ? (int) $values['project_id'] : null;
-            $params = array(
-                'title' => t('New Request'),
-                'projects' => $projects,
-                'categories' => RequestModel::getCategories(),
-                'priorities' => RequestModel::getPriorities(),
-                'values' => $values,
-                'errors' => $errors,
-                'role_targets' => $this->appendDccTargetForDocument($this->loadRequestableRoles($pid), (int)$userId, $typeCode),
-                'source_task_id' => !empty($values['source_task_id']) ? (int) $values['source_task_id'] : 0,
-                'fixed_project_id' => $pid ?: 0,
-            );
-            if ($this->request->isAjax()) {
-                return $this->response->html($this->template->render('RequestPlugin:request/create', $params));
+            // Render the actual typed form, not the type picker; keep the submitted values.
+            $lookups = array('document_types' => array(), 'areas' => array(), 'disciplines' => array(), 'departments' => array());
+            if ($typeCode === 'document') {
+                try {
+                    $lm = new \Kanboard\Plugin\RequestPlugin\Model\RequestLookupModel($this->container);
+                    $lookups = array('document_types' => $lm->getDocumentTypes(), 'areas' => $lm->getAreas(),
+                        'disciplines' => $lm->getDisciplines(), 'departments' => $lm->getDepartments($sourceTaskId > 0 ? $projectId : 0));
+                } catch (\Throwable $e) {}
             }
-            return $this->response->html($this->helper->layout->app('RequestPlugin:request/create', $params));
+            $params = array(
+                'title' => $type['title'], 'type' => $type,
+                'dimensions' => $this->requestTypeModel->getDimensions($typeCode),
+                'levels' => $this->requestTypeModel->getLevels(),
+                'projects' => $projects, 'values' => $values, 'errors' => $errors,
+                'role_targets' => $this->appendDccTargetForDocument($this->loadRequestableRoles(null), (int) $userId, $typeCode),
+                'source_task_id' => $sourceTaskId,
+                'fixed_project_id' => $sourceTaskId > 0 ? $projectId : 0,
+            ) + $lookups;
+            if ($this->request->isAjax()) {
+                return $this->response->html($this->template->render('RequestPlugin:request/form', $params));
+            }
+            return $this->response->html($this->helper->layout->app('RequestPlugin:request/form_page', $params));
         }
 
+        // Resolve personal ownership on the server, never from a hidden user ID.
+        $values['assignee_id'] = $keepInInbox ? (int) $userId : $assigneeId;
+        $values['owner_role_id'] = $keepInInbox ? $this->selfOwnerRole($projectId, $userId) : $ownerRoleId;
 
         // Impact scores
         $typeCode = !empty($values['request_type']) ? $values['request_type'] : 'other';
@@ -352,28 +461,15 @@ public function save()
             if (!empty($values['initial_comment'])) {
                 $this->requestCommentModel->create($id, $userId, $values['initial_comment']);
             }
-            // Attachment (max 20MB)
-            if (!empty($_FILES['attachment']) && is_uploaded_file($_FILES['attachment']['tmp_name'])) {
-                $file = $_FILES['attachment'];
-                $max = \Kanboard\Plugin\RequestPlugin\Model\RequestAttachmentModel::MAX_SIZE;
-                if ($file['size'] <= $max && $file['error'] === UPLOAD_ERR_OK) {
-                    $dir = DATA_DIR . DIRECTORY_SEPARATOR . 'files' . DIRECTORY_SEPARATOR . 'requests' . DIRECTORY_SEPARATOR . $id;
-                    if (!is_dir($dir)) {
-                        @mkdir($dir, 0755, true);
-                    }
-                    $safe = preg_replace('/[^a-zA-Z0-9._-]/', '_', $file['name']);
-                    $dest = $dir . DIRECTORY_SEPARATOR . $safe;
-                    if (@move_uploaded_file($file['tmp_name'], $dest)) {
-                        $this->requestAttachmentModel->create($id, $userId, $file['name'], $dest, isset($file['type']) ? $file['type'] : null, (int)$file['size']);
-                    }
-                }
+            $upload = $this->saveAttachmentBatch($id, $values, t('Request created successfully.'));
+            if (empty($upload['errors'])) {
+                $this->flash->success(t('Request created successfully'));
             }
-            $this->flash->success(t('Request created successfully'));
 
             // Return path: from task → task details; from Requests module → request details
             $returnTo = isset($values['return_to']) ? $values['return_to'] : '';
             $sourceTaskId = !empty($values['source_task_id']) ? (int) $values['source_task_id'] : 0;
-            if ($returnTo === 'task' && $sourceTaskId > 0) {
+            if ($returnTo === 'task' && $sourceTaskId > 0 && empty($upload['errors'])) {
                 $task = $this->taskFinderModel->getById($sourceTaskId);
                 $projectId = $task ? (int) $task['project_id'] : (!empty($values['project_id']) ? (int) $values['project_id'] : 0);
                 return $this->response->redirect($this->helper->url->to('TaskViewController', 'show', array(
@@ -406,20 +502,24 @@ public function save()
         $rq = $this->requestModel->getByIdWithUsers($requestId);
 
         if (!$rq) {
-            return $this->messageModel->error(t('Request not found'));
+            throw new PageNotFoundException();
         }
 
         $userId = $this->userSession->getId();
         $comments = $this->requestCommentModel->getAll($requestId);
         $history = $this->requestHistoryModel->getAll($requestId);
-        $attachments = $this->requestAttachmentModel->getAll($requestId);
+        $attachmentModel = $this->requestAttachmentModel;
+        $canReadAttachments = $attachmentModel->canRead($rq);
+        $canUploadAttachments = $attachmentModel->canUpload($rq);
+        $attachments = $canReadAttachments ? $attachmentModel->getAll($requestId, $rq) : array();
 
         $isHolder = ((int) $rq['current_holder_id'] === (int) $userId);
         $isRequester = ((int) $rq['requester_id'] === (int) $userId);
         $canAct = $isHolder && !in_array($rq['status'], array('completed', 'cancelled', 'rejected'), true);
         $canConvert = ($isHolder || $isRequester) && empty($rq['linked_task_id']) && !in_array($rq['status'], array('rejected', 'cancelled'), true);
         $canForward = $isHolder && empty($rq['linked_task_id']) && !in_array($rq['status'], array('completed', 'cancelled', 'rejected'), true);
-        $canEdit = $isRequester && !in_array($rq['status'], array('completed', 'cancelled', 'rejected'), true);
+        $canEdit = $this->requestModel->canEdit($rq, $userId);
+        $canDelete = $this->requestModel->canDelete($rq);
 
         $projectMembers = array();
         try {
@@ -435,7 +535,7 @@ public function save()
                     }
                 }
             }
-        } catch (Exception $e) {
+        } catch (\Exception $e) {
             $projectMembers = array();
         }
 
@@ -458,18 +558,64 @@ public function save()
             'comments' => $comments,
             'history' => $history,
             'attachments' => $attachments,
+            'can_read_attachments' => $canReadAttachments,
+            'can_upload_attachments' => $canUploadAttachments,
             'is_holder' => $isHolder,
             'is_requester' => $isRequester,
             'can_act' => $canAct,
             'can_convert' => $canConvert,
             'can_forward' => $canForward,
             'can_edit' => $canEdit,
+            'can_delete' => $canDelete,
             'project_members' => $projectMembers,
             'forward_targets' => $forwardTargets,
             'statuses' => RequestModel::getStatuses(),
             'priorities' => RequestModel::getPriorities(),
             'categories' => RequestModel::getCategories(),
         )));
+    }
+
+    public function confirmDelete()
+    {
+        $rq = $this->requestModel->getById($this->request->getIntegerParam('request_id'));
+        if (!$rq) {
+            throw new PageNotFoundException();
+        }
+        if (!$this->requestModel->canDelete($rq)) {
+            throw new AccessForbiddenException();
+        }
+        return $this->response->html($this->helper->layout->app('RequestPlugin:request/delete_confirm', array(
+            'title' => t('Delete request'),
+            'request' => $rq,
+        )));
+    }
+
+    public function delete()
+    {
+        if (!$this->request->isPost()) {
+            throw new AccessForbiddenException();
+        }
+        // Use Kanboard's standard form CSRF validation.
+        $this->checkCSRFForm();
+        $requestId = $this->request->getIntegerParam('request_id');
+        $rq = $this->requestModel->getById($requestId);
+        if (!$rq) {
+            throw new PageNotFoundException();
+        }
+        if (!$this->requestModel->canDelete($rq)) {
+            throw new AccessForbiddenException();
+        }
+        if (!$this->requestModel->softDelete($requestId)) {
+            $this->flash->failure(t('Unable to delete request'));
+            return $this->response->redirect($this->helper->url->to('RequestController', 'show', array(
+                'plugin' => 'RequestPlugin', 'request_id' => $requestId,
+            )));
+        }
+        if ((int) ($_SESSION['request_convert_id'] ?? 0) === $requestId) {
+            unset($_SESSION['request_convert_id'], $_SESSION['request_convert_values']);
+        }
+        $this->flash->success(t('Request deleted successfully'));
+        return $this->response->redirect($this->helper->url->to('RequestController', 'inbox', array('plugin' => 'RequestPlugin')));
     }
 
     public function accept()
@@ -504,8 +650,19 @@ public function save()
 
     public function forward()
     {
+        if (!$this->request->isPost()) {
+            throw new AccessForbiddenException();
+        }
         $requestId = $this->request->getIntegerParam('request_id');
         $values = $this->request->getValues();
+        $rq = $this->requestModel->getById($requestId);
+        if (!$rq) {
+            throw new PageNotFoundException();
+        }
+        if (!$values || !is_scalar($values['to_user_id'] ?? '') || !is_scalar($values['owner_role_id'] ?? '')
+            || !is_scalar($values['note'] ?? '') || (int) $rq['current_holder_id'] !== (int) $this->userSession->getId()) {
+            throw new AccessForbiddenException();
+        }
         $toUserId = isset($values['to_user_id']) ? (int) $values['to_user_id'] : 0;
         $ownerRoleId = isset($values['owner_role_id']) ? (int) $values['owner_role_id'] : 0;
         $note = isset($values['note']) ? $values['note'] : '';
@@ -523,13 +680,9 @@ public function save()
             }
         }
 
-        if ($toUserId > 0 && $this->requestModel->forward($requestId, $fromUserId, $toUserId, $note)) {
-            try {
-                if ($ownerRoleId > 0) {
-                    $this->db->table('plugin_requests')->eq('id', $requestId)->update(array('owner_role_id' => $ownerRoleId));
-                }
-            } catch (\Exception $e) {
-            }
+        if ($toUserId > 0 && $ownerRoleId > 0
+            && $this->assertRequestableTarget($fromUserId, (int) $rq['project_id'], $ownerRoleId, $toUserId, $rq['request_type'])
+            && $this->requestModel->forward($requestId, $fromUserId, $toUserId, $note, $ownerRoleId)) {
             $this->flash->success(t('Request forwarded'));
         } else {
             $this->flash->failure(t('Unable to forward request. Select a role and a person.'));
@@ -542,10 +695,11 @@ public function save()
     {
         $requestId = $this->request->getIntegerParam('request_id');
         $values = $this->request->getValues();
-        $comment = isset($values['comment']) ? trim($values['comment']) : '';
-
-        if ($comment !== '') {
-            $this->requestCommentModel->create($requestId, $this->userSession->getId(), $comment);
+        if (!$this->requestModel->getById($requestId)) {
+            throw new PageNotFoundException();
+        }
+        $comment = isset($values['comment']) && is_string($values['comment']) ? trim($values['comment']) : '';
+        if ($comment !== '' && $this->requestCommentModel->create($requestId, $this->userSession->getId(), $comment)) {
             $this->flash->success(t('Comment added'));
         }
 
@@ -631,14 +785,11 @@ public function save()
         $requestId = $this->request->getIntegerParam('request_id');
         $rq = $this->requestModel->getByIdWithUsers($requestId);
         if (!$rq) {
-            return $this->messageModel->error(t('Request not found'));
+            throw new PageNotFoundException();
         }
         $userId = $this->userSession->getId();
-        if ((int) $rq['requester_id'] !== (int) $userId) {
-            return $this->messageModel->error(t('Only the request creator can edit this request'));
-        }
-        if (in_array($rq['status'], array('completed', 'cancelled', 'rejected'), true)) {
-            return $this->messageModel->error(t('Closed requests cannot be edited'));
+        if (!$this->requestModel->canEdit($rq, $userId)) {
+            throw new AccessForbiddenException();
         }
 
         $values = array(
@@ -650,6 +801,11 @@ public function save()
             'needed_by' => $rq['needed_by'],
             'external_reference' => isset($rq['external_reference']) ? $rq['external_reference'] : '',
         );
+        if ($rq['request_type'] === 'document') {
+            foreach ($this->documentEditFields() as $field) {
+                $values[$field] = $rq[$field] ?? '';
+            }
+        }
 
         $params = array(
             'title' => t('Edit Request') . ' — ' . $rq['reference'],
@@ -661,7 +817,7 @@ public function save()
             'attachments' => $this->requestAttachmentModel->getAll($requestId),
         );
 
-        return $this->response->html($this->helper->layout->app('RequestPlugin:request/edit', $params));
+        return $this->renderEditForm($rq, $params);
     }
 
     /**
@@ -672,17 +828,32 @@ public function save()
         $requestId = $this->request->getIntegerParam('request_id');
         $rq = $this->requestModel->getById($requestId);
         if (!$rq) {
-            return $this->messageModel->error(t('Request not found'));
+            throw new PageNotFoundException();
         }
         $userId = $this->userSession->getId();
-        $values = $this->request->getValues();
-
-        $errors = array();
-        if (empty($values['title'])) {
-            $errors['title'] = array(t('Title is required'));
+        if (!$this->request->isPost() || !$this->requestModel->canEdit($rq, $userId)) {
+            throw new AccessForbiddenException();
         }
+        if ($this->uploadBodyTooLarge()) {
+            if ($this->request->isAjax()) {
+                return $this->response->json(array('errors' => array('attachments' => array(t('The upload exceeds the server request size limit. No changes were saved.')))), 413);
+            }
+            $this->flash->failure(t('The upload exceeds the server request size limit. No changes were saved.'));
+            return $this->response->redirect($this->helper->url->to('RequestController', 'edit', array('plugin' => 'RequestPlugin', 'request_id' => $requestId)));
+        }
+        // getValues performs Kanboard CSRF verification.
+        $values = $this->request->getValues();
+        if (empty($values)) {
+            throw new AccessForbiddenException();
+        }
+        // The edit validator removes UI-only keys; retain file count separately.
+        $uploadValues = array_intersect_key($values, array('attachment_count' => 1));
+        $errors = $this->validateEditValues($rq, $values);
 
         if (!empty($errors)) {
+            if ($this->request->isAjax()) {
+                return $this->response->json(array('errors' => $errors), 422);
+            }
             $params = array(
                 'title' => t('Edit Request') . ' — ' . $rq['reference'],
                 'request' => $this->requestModel->getByIdWithUsers($requestId),
@@ -692,35 +863,18 @@ public function save()
                 'priorities' => RequestModel::getPriorities(),
                 'attachments' => $this->requestAttachmentModel->getAll($requestId),
             );
-            return $this->response->html($this->helper->layout->app('RequestPlugin:request/edit', $params));
+            return $this->renderEditForm($rq, $params);
         }
 
         if ($this->requestModel->update($requestId, $values, $userId)) {
-            // Optional new attachment on edit
-            if (!empty($_FILES['attachment']) && is_uploaded_file($_FILES['attachment']['tmp_name'])) {
-                $file = $_FILES['attachment'];
-                $max = \Kanboard\Plugin\RequestPlugin\Model\RequestAttachmentModel::MAX_SIZE;
-                if ($file['size'] <= $max && $file['error'] === UPLOAD_ERR_OK) {
-                    $dir = DATA_DIR . DIRECTORY_SEPARATOR . 'files' . DIRECTORY_SEPARATOR . 'requests' . DIRECTORY_SEPARATOR . $requestId;
-                    if (!is_dir($dir)) {
-                        @mkdir($dir, 0755, true);
-                    }
-                    $safeName = preg_replace('/[^a-zA-Z0-9._-]/', '_', basename($file['name']));
-                    $dest = $dir . DIRECTORY_SEPARATOR . time() . '_' . $safeName;
-                    if (@move_uploaded_file($file['tmp_name'], $dest)) {
-                        $this->requestAttachmentModel->create(
-                            $requestId,
-                            $userId,
-                            $file['name'],
-                            $dest,
-                            !empty($file['type']) ? $file['type'] : 'application/octet-stream',
-                            (int) $file['size']
-                        );
-                    }
-                }
+            $upload = $this->saveAttachmentBatch($requestId, $uploadValues, t('Request updated successfully.'));
+            if (empty($upload['errors'])) {
+                $this->flash->success(t('Request updated successfully'));
             }
-            $this->flash->success(t('Request updated successfully'));
         } else {
+            if ($this->request->isAjax()) {
+                return $this->response->json(array('errors' => array('general' => array(t('Unable to update request. It may have been closed or changed.')))), 409);
+            }
             $this->flash->failure(t('Unable to update request'));
         }
 
@@ -730,6 +884,124 @@ public function save()
         ));
     }
 
+
+    protected function renderEditForm(array $rq, array $params)
+    {
+        $params += $this->editOptions($rq);
+        $type = $this->requestTypeModel->getByCode($rq['request_type']);
+        $params['type_label'] = $type ? $type['title'] : $rq['request_type'];
+        if ($this->request->isAjax()) {
+            return $this->response->html($this->template->render('RequestPlugin:request/edit', $params));
+        }
+        return $this->response->html($this->helper->layout->app('RequestPlugin:request/edit_page', $params));
+    }
+
+    protected function documentEditFields()
+    {
+        return array('doc_subtype', 'document_type_id', 'area_id', 'discipline_id',
+            'department_id', 'man_hours', 'start_date');
+    }
+
+    protected function editOptions(array $rq)
+    {
+        $options = array();
+        if ($rq['request_type'] === 'document') {
+            $tables = array('document_type_id' => 'request_document_types',
+                'area_id' => 'request_areas', 'discipline_id' => 'request_disciplines',
+                'department_id' => 'plugin_departments');
+            foreach ($tables as $field => $table) {
+                $items = array('' => '—');
+                try {
+                    $q = $this->db->table($table)->eq('is_active', 1);
+                    if ($field === 'department_id') {
+                        $q->eq('project_id', (int) $rq['project_id']);
+                    }
+                    foreach ($q->asc('name')->findAll() as $row) {
+                        $items[(int) $row['id']] = $row['name'];
+                    }
+                } catch (\Throwable $e) {
+                    // Preserve a historic selection even if its lookup is unavailable.
+                }
+                if (!empty($rq[$field]) && !isset($items[(int) $rq[$field]])) {
+                    $items[(int) $rq[$field]] = '#' . (int) $rq[$field] . ' (' . t('Current value') . ')';
+                }
+                $options[$field] = $items;
+            }
+        }
+        return array('document_options' => $options) + $this->requestModel->getImpactEditContext($rq);
+    }
+
+    protected function validateEditValues(array $rq, array &$values)
+    {
+        $errors = array();
+        $fields = array('title', 'description', 'category', 'priority', 'due_date', 'needed_by', 'external_reference');
+        if ($rq['request_type'] === 'document') {
+            $fields = array_merge($fields, $this->documentEditFields());
+        }
+        // Capture score controls separately; common fields must be scalar.
+        $impactValues = array();
+        if (in_array($rq['request_type'], array('risk', 'issue'), true)) {
+            $impactValues = array_intersect_key($values, array('update_impact' => 1, 'impact' => 1));
+        }
+        // Reject array injection before PHP form helpers or database updates.
+        $values = array_intersect_key($values, array_flip($fields));
+        foreach ($values as $key => $value) {
+            if (!is_scalar($value)) {
+                $errors[$key] = array(t('Invalid value'));
+                $values[$key] = '';
+            } else {
+                $values[$key] = (string) $value;
+            }
+        }
+        $values['title'] = trim($values['title'] ?? '');
+        if ($values['title'] === '' || mb_strlen($values['title']) > 255) {
+            $errors['title'] = array(t('Title is required (maximum 255 characters)'));
+        }
+        if (isset($values['category']) && !array_key_exists($values['category'], RequestModel::getCategories())
+            && $values['category'] !== (string) $rq['category']) {
+            $errors['category'] = array(t('Invalid category'));
+        }
+        if (isset($values['priority']) && !array_key_exists($values['priority'], RequestModel::getPriorities())) {
+            $errors['priority'] = array(t('Invalid priority'));
+        }
+        if (isset($values['external_reference']) && mb_strlen($values['external_reference']) > 128) {
+            $errors['external_reference'] = array(t('Maximum 128 characters'));
+        }
+        foreach (array('due_date', 'needed_by', 'start_date') as $field) {
+            if (isset($values[$field]) && $values[$field] !== '') {
+                $date = $this->normalizeRequestDate($values[$field]);
+                if ($date === false) {
+                    $errors[$field] = array(t('Invalid date'));
+                } else {
+                    $values[$field] = $date;
+                }
+            }
+        }
+        if ($rq['request_type'] === 'document') {
+            $options = $this->editOptions($rq)['document_options'];
+            foreach ($options as $field => $items) {
+                if (isset($values[$field]) && !array_key_exists($values[$field], $items)) {
+                    $errors[$field] = array(t('Invalid selection'));
+                }
+            }
+            if (!empty($values['doc_subtype']) && !in_array($values['doc_subtype'], array('document','non_document'), true)) {
+                $errors['doc_subtype'] = array(t('Invalid request branch'));
+            }
+            if (isset($values['man_hours']) && $values['man_hours'] !== ''
+                && (!is_numeric($values['man_hours']) || (float) $values['man_hours'] < 0 || (float) $values['man_hours'] > 99999999.99)) {
+                $errors['man_hours'] = array(t('Invalid man-hours'));
+            }
+        }
+        $values += $impactValues;
+        if (isset($values['update_impact']) && $values['update_impact'] !== '1') {
+            unset($values['update_impact']);
+            $errors['impact'] = array(t('Invalid impact selection'));
+        }
+        if (isset($values['update_impact']) && $this->requestModel->prepareImpactEdit($rq, $values) === false) {
+            $errors['impact'] = array(t('Select valid impact levels (all dimensions are required for Risk).'));
+        }
+        return $errors;
+    }
 
     /**
      * JSON: pending inbox count for current user (badge).
@@ -741,45 +1013,126 @@ public function save()
         return $this->response->json(array('count' => (int) $count));
     }
 
-    public function downloadAttachment()
+    protected function uploadBodyTooLarge()
     {
-        $id = $this->request->getIntegerParam('attachment_id');
-        $row = $this->requestAttachmentModel->getById($id);
-
-        if (!$row) {
-            return $this->messageModel->error(t('File not found'));
+        if (!empty($_POST) || !empty($_FILES)) {
+            return false;
         }
+        $limit = trim(ini_get('post_max_size'));
+        $bytes = (float) $limit;
+        switch (strtolower(substr($limit, -1))) {
+            case 'g': $bytes *= 1024;
+            case 'm': $bytes *= 1024;
+            case 'k': $bytes *= 1024;
+        }
+        return $bytes > 0 && (float) ($_SERVER['CONTENT_LENGTH'] ?? 0) > $bytes;
+    }
 
-        $path = $row['path'];
-        // Absolute path as stored; also try relative under DATA_DIR
-        if (!is_file($path)) {
-            $alt = DATA_DIR . DIRECTORY_SEPARATOR . ltrim(str_replace(array('\\', '/'), DIRECTORY_SEPARATOR, $path), DIRECTORY_SEPARATOR);
-            if (is_file($alt)) {
-                $path = $alt;
+    protected function saveAttachmentBatch($requestId, array $values, $prefix = '')
+    {
+        $expected = isset($values['attachment_count']) && is_scalar($values['attachment_count'])
+            ? max(0, (int) $values['attachment_count']) : 0;
+        $result = $this->requestAttachmentModel->uploadBatch($requestId, $_FILES, $expected);
+        if (!empty($result['errors'])) {
+            // Flash text is escaped by the core layout. Do not quietly discard failed uploads.
+            $this->flash->failure($prefix . ' ' . t('%d attachment(s) saved. Some attachments failed:', $result['saved']) . ' ' . implode(' | ', $result['errors']));
+        }
+        return $result;
+    }
+
+    public function uploadAttachments()
+    {
+        if (!$this->request->isPost()) {
+            throw new AccessForbiddenException();
+        }
+        $requestId = $this->request->getIntegerParam('request_id');
+        $rq = $this->requestModel->getById($requestId);
+        if (!$rq) {
+            throw new PageNotFoundException();
+        }
+        if (!$this->requestAttachmentModel->canUpload($rq)) {
+            throw new AccessForbiddenException();
+        }
+        if ($this->uploadBodyTooLarge()) {
+            $this->flash->failure(t('The upload exceeds the server request size limit. Upload smaller batches.'));
+        } else {
+            $this->checkCSRFForm();
+            $values = $this->request->getValues();
+            $result = $this->saveAttachmentBatch($requestId, $values);
+            if (empty($result['errors'])) {
+                if ($result['saved'] > 0) {
+                    $this->flash->success(t('%d attachment(s) uploaded successfully.', $result['saved']));
+                } else {
+                    $this->flash->failure(t('Select at least one file.'));
+                }
             }
         }
-        if (!is_file($path)) {
-            return $this->messageModel->error(t('File not found'));
+        return $this->response->redirect($this->helper->url->to('RequestController', 'show', array('plugin' => 'RequestPlugin', 'request_id' => $requestId)));
+    }
+
+    public function confirmAttachmentDelete()
+    {
+        $att = $this->requestAttachmentModel->getById($this->request->getIntegerParam('attachment_id'));
+        $rq = $att ? $this->requestModel->getById($att['request_id']) : null;
+        if (!$rq || !$att) {
+            throw new PageNotFoundException();
         }
-
-        $filename = !empty($row['filename']) ? $row['filename'] : basename($path);
-        // Sanitize filename for Content-Disposition (ASCII-safe fallback)
-        $safeName = preg_replace('/[\r\n"\\]/', '_', $filename);
-
-        $this->response->withFileDownload($safeName);
-        $this->response->send();
-
-        // Stream file (same pattern as FileViewerController::download)
-        if (ob_get_level()) {
-            @ob_end_clean();
+        if (!$this->requestAttachmentModel->canRemove($rq, $att)) {
+            throw new AccessForbiddenException();
         }
-        $fp = fopen($path, 'rb');
-        if ($fp) {
-            fpassthru($fp);
-            fclose($fp);
+        return $this->response->html($this->helper->layout->app('RequestPlugin:request/attachment_delete_confirm', array(
+            'title' => t('Delete attachment'), 'request' => $rq, 'attachment' => $att,
+        )));
+    }
+
+    public function deleteAttachment()
+    {
+        if (!$this->request->isPost()) {
+            throw new AccessForbiddenException();
+        }
+        $this->checkCSRFForm();
+        $att = $this->requestAttachmentModel->getById($this->request->getIntegerParam('attachment_id'));
+        $rq = $att ? $this->requestModel->getById($att['request_id']) : null;
+        if (!$rq || !$att) {
+            throw new PageNotFoundException();
+        }
+        if (!$this->requestAttachmentModel->canRemove($rq, $att)) {
+            throw new AccessForbiddenException();
+        }
+        if ($this->requestAttachmentModel->softDelete($rq['id'], $att['id'])) {
+            $this->flash->success(t('Attachment deleted successfully'));
         } else {
-            readfile($path);
+            $this->flash->failure(t('Unable to delete attachment'));
         }
+        return $this->response->redirect($this->helper->url->to('RequestController', 'show', array('plugin' => 'RequestPlugin', 'request_id' => $rq['id'])));
+    }
+
+    public function downloadAttachment()
+    {
+        $model = $this->requestAttachmentModel;
+        $row = $model->getById($this->request->getIntegerParam('attachment_id'));
+        $rq = $row ? $this->requestModel->getById($row['request_id']) : null;
+        if (!$rq || !$row) {
+            throw new PageNotFoundException();
+        }
+        if (!$model->canRead($rq)) {
+            throw new AccessForbiddenException();
+        }
+        $path = $model->resolvePath($row);
+        $fp = $path ? @fopen($path, 'rb') : false;
+        if (!$fp) {
+            throw new PageNotFoundException();
+        }
+        while (ob_get_level() > 0) {
+            if (!@ob_end_clean()) { break; }
+        }
+        $this->response->withContentType('application/octet-stream')
+            ->withHeader('Content-Disposition', $model->contentDisposition($row))
+            ->withHeader('X-Content-Type-Options', 'nosniff')
+            ->withHeader('Cache-Control', 'private, no-store')
+            ->send();
+        fpassthru($fp);
+        fclose($fp);
         exit;
     }
 
@@ -851,7 +1204,7 @@ public function save()
                 } catch (Exception $e2) {
                     // optional
                 }
-            } catch (Exception $e) {
+            } catch (\Exception $e) {
                 try {
                     $users = $this->userModel->getAll();
                     foreach ($users as $u) {
@@ -954,12 +1307,6 @@ public function save()
         } catch (\Exception $e) {
         }
 
-        if (empty($projects)) {
-            foreach ($this->projectModel->getAll() as $p) {
-                $add($p['id'], $p['name']);
-            }
-        }
-
         return $projects;
     }
 
@@ -989,36 +1336,27 @@ public function save()
      */
     protected function assertRequestableTarget($userId, $projectId, $ownerRoleId, $assigneeId, $requestType = null)
     {
+        if ((int) $userId !== (int) $this->userSession->getId() || (int) $ownerRoleId <= 0) {
+            return false;
+        }
         try {
-            $h = new \Kanboard\Plugin\HierarchicalRoles\Helper\HierarchicalRoleHelper($this->container);
-            $targets = $h->getRequestableRoleTargets((int) $userId, (int) $projectId);
-            if (empty($targets)) {
-                $targets = $h->getRequestableRoleTargets((int) $userId, null);
-            }
-            $targets = $this->appendSameDepartmentLevelPeers($targets, (int) $userId, (int) $projectId);
+            $targets = $this->loadRequestableRoles(null);
             if ($requestType) {
                 $targets = $this->appendDccTargetForDocument($targets, (int) $userId, $requestType);
             }
-            if ($ownerRoleId > 0) {
-                foreach ($targets as $t) {
-                    if ((int) $t['role_id'] === (int) $ownerRoleId) {
-                        if ($assigneeId <= 0) {
-                            return !empty($t['is_vacant']);
-                        }
-                        return empty($t['users']) || isset($t['users'][$assigneeId]);
-                    }
+            foreach ($targets as $target) {
+                if ((int) $target['role_id'] !== (int) $ownerRoleId) {
+                    continue;
                 }
-                return false;
-            }
-            foreach ($targets as $t) {
-                if (!empty($t['users']) && isset($t['users'][$assigneeId])) {
-                    return true;
+                if ((int) $assigneeId <= 0) {
+                    return !empty($target['is_vacant']);
                 }
+                return !empty($target['users']) && isset($target['users'][(int) $assigneeId]);
             }
+        } catch (\Throwable $e) {
             return false;
-        } catch (\Exception $e) {
-            return true;
         }
+        return false;
     }
 
     /**

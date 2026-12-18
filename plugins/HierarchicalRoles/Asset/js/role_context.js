@@ -59,6 +59,35 @@
     }
   }
 
+  // Only single-task Edit embeds the persisted person/role pair. It is a
+  // display fallback, not an additional server-side assignment permission.
+  function readCurrentAssignment(box) {
+    var raw = box.getAttribute('data-hr-current-assignment');
+    if (!raw || box.getAttribute('data-hr-person-first') !== 'task') return null;
+    try {
+      var current = JSON.parse(raw);
+      return current && current.target ? current : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function withCurrentAssignment(targets, current) {
+    if (!current) return targets;
+    var saved = current.target;
+    var included = targets.some(function (t) {
+      if (String(t.key) !== String(saved.key)) return false;
+      if (current.person_value === '__vacant__') {
+        return t.is_vacant || !(t.users && t.users.length);
+      }
+      return (t.users || []).some(function (u) {
+        return String(u.id) === String(current.person_value);
+      });
+    });
+    // Add only the exact persisted pair, never all users in its role.
+    return included ? targets : targets.concat([saved]);
+  }
+
   function buildPersonMap(targets) {
     var map = {}; // userId -> {id, name, roles: [target,...]}
     var hasVacant = false;
@@ -159,40 +188,74 @@
       var vacantHint = box.querySelector('.hr-vacant-hint');
       if (!personSel || !roleSel) return;
 
-      var targets = parseTargets(box);
+      var current = readCurrentAssignment(box);
+      var targets = withCurrentAssignment(parseTargets(box), current);
       var preUser = personSel.getAttribute('data-selected') || personSel.value || '';
       var preRole = roleSel.getAttribute('data-selected') || '';
+      if (current && box._hrEditInitialized && !box._hrResetToCurrent) {
+        preUser = personSel.value || current.person_value;
+        preRole = roleSel.value || '';
+        var built = buildPersonMap(targets);
+        if (preUser === '__vacant__' ? !built.hasVacant : !built.people[preUser]) {
+          preUser = current.person_value;
+          preRole = current.target.key;
+        }
+        if (preUser === current.person_value) {
+          var available = preUser === '__vacant__'
+            ? targets.filter(function (t) { return t.is_vacant || !(t.users && t.users.length); })
+            : built.people[preUser].roles;
+          if (!available.some(function (t) { return String(t.key) === preRole; })) {
+            preRole = current.target.key;
+          }
+        }
+      }
+      box._hrResetToCurrent = false;
 
       fillPersonSelect(personSel, targets, preUser);
 
-      personSel.addEventListener('change', function () {
-        fillRoleSelectForPerson(roleSel, personSel, hiddenRole, vacantHint, '');
-        // Sync user field name (owner_id / assignee_id / to_user_id)
-        if (personSel.value === '__vacant__') {
-          // leave actual user select value 0 via hidden sync if needed
-          personSel.setAttribute('data-effective-user', '0');
-        } else {
-          personSel.setAttribute('data-effective-user', personSel.value || '0');
-        }
-        syncUserFields(box, personSel);
-      });
+      // AJAX and the MOM integration can rebuild this same Edit cascade.
+      // Retain a single listener pair on its existing select elements.
+      if (!current || !box._hrEditInitialized) {
+        personSel.addEventListener('change', function () {
+          var preferredRole = '';
+          if (current && personSel.value === current.person_value) {
+            preferredRole = personSel._hrLastPerson === personSel.value && roleSel.value
+              ? roleSel.value : current.target.key;
+          }
+          fillRoleSelectForPerson(roleSel, personSel, hiddenRole, vacantHint, preferredRole);
+          if (current) personSel._hrLastPerson = personSel.value;
+          // Sync user field name (owner_id / assignee_id / to_user_id)
+          if (personSel.value === '__vacant__') {
+            // leave actual user select value 0 via hidden sync if needed
+            personSel.setAttribute('data-effective-user', '0');
+          } else {
+            personSel.setAttribute('data-effective-user', personSel.value || '0');
+          }
+          syncUserFields(box, personSel);
+        });
 
-      roleSel.addEventListener('change', function () {
-        var opt = roleSel.options[roleSel.selectedIndex];
-        var rid = opt ? opt.getAttribute('data-role-id') : '';
-        if (hiddenRole) hiddenRole.value = rid || '';
-        if (vacantHint) {
-          vacantHint.style.display = (opt && opt.getAttribute('data-vacant') === '1') ? 'block' : 'none';
-        }
-        // Also set owner_role_key if present as name on roleSel
-        syncUserFields(box, personSel);
-      });
+        roleSel.addEventListener('change', function () {
+          var opt = roleSel.options[roleSel.selectedIndex];
+          var rid = opt ? opt.getAttribute('data-role-id') : '';
+          if (hiddenRole) hiddenRole.value = rid || '';
+          if (vacantHint) {
+            vacantHint.style.display = (opt && opt.getAttribute('data-vacant') === '1') ? 'block' : 'none';
+          }
+          // Also set owner_role_key if present as name on roleSel
+          syncUserFields(box, personSel);
+        });
+      }
 
       if (preUser) {
         personSel.value = preUser;
+        if (current) {
+          personSel._hrLastPerson = personSel.value;
+          personSel.setAttribute('data-effective-user', personSel.value === '__vacant__' ? '0' : (personSel.value || '0'));
+        }
         fillRoleSelectForPerson(roleSel, personSel, hiddenRole, vacantHint, preRole);
         syncUserFields(box, personSel);
       }
+      if (current) box._hrEditInitialized = true;
     });
   }
 
@@ -233,18 +296,31 @@
     var personSel = box.querySelector('select.hr-person-select');
     var roleSel = box.querySelector('select.hr-role-select, select.hr-task-role-select');
     var hidden = box.querySelector('input.hr-owner-role-id, input[name="owner_role_id"]');
-    if (personSel) personSel.innerHTML = '<option value="">Loading…</option>';
-    if (roleSel) roleSel.innerHTML = '<option value="">— Select role —</option>';
-    if (hidden) hidden.value = '';
+    var current = readCurrentAssignment(box);
+    var requestId;
+    if (current) {
+      // Do not blank or silently unassign the persisted owner during a reload.
+      requestId = (box._hrEditTargetRequest || 0) + 1;
+      box._hrEditTargetRequest = requestId;
+      box.setAttribute('data-hr-targets', '[]');
+      box._hrResetToCurrent = true;
+      box._hrPersonBound = false;
+      bindPersonFirstCascade(box.parentNode || document);
+    } else {
+      if (personSel) personSel.innerHTML = '<option value="">Loading…</option>';
+      if (roleSel) roleSel.innerHTML = '<option value="">— Select role —</option>';
+      if (hidden) hidden.value = '';
+    }
     url = fixUrl(url);
     if (!actingKey || !url) {
-      if (personSel) personSel.innerHTML = '<option value="">— Select person —</option>';
+      if (!current && personSel) personSel.innerHTML = '<option value="">— Select person —</option>';
       return;
     }
     var full = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'acting=' + encodeURIComponent(actingKey) + '&_=' + Date.now();
     fetch(full, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
       .then(function (r) { return r.json(); })
       .then(function (data) {
+        if (current && requestId !== box._hrEditTargetRequest) return;
         var targets = (data && data.targets) ? data.targets : [];
         // normalize users shape: [{id,name}] already from API after patch
         targets = targets.map(function (t) {
@@ -269,7 +345,7 @@
         bindPersonFirstCascade(box.parentNode || document);
       })
       .catch(function () {
-        if (personSel) personSel.innerHTML = '<option value="">— Error —</option>';
+        if (!current && personSel) personSel.innerHTML = '<option value="">— Error —</option>';
       });
   }
 

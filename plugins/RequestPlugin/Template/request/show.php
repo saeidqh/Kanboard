@@ -14,6 +14,13 @@ $categoryLabel = isset($categories[$rq['category']]) ? $categories[$rq['category
     </h2>
     <ul>
         <li><?= $this->url->link(t('Back to list'), 'RequestController', 'inbox', array('plugin' => 'RequestPlugin')) ?></li>
+        <?php if (!empty($can_delete)): ?>
+            <li class="req-delete-action">
+                <a class="btn btn-red req-delete-button" href="<?= $this->url->href('RequestController', 'confirmDelete', array('plugin' => 'RequestPlugin', 'request_id' => $rq['id'])) ?>">
+                    <i class="fa fa-trash-o" aria-hidden="true"></i> <?= t('Delete request') ?>
+                </a>
+            </li>
+        <?php endif ?>
     </ul>
 </div>
 
@@ -41,27 +48,10 @@ $categoryLabel = isset($categories[$rq['category']]) ? $categories[$rq['category
             </div>
 
 
-            <?php if (!empty($attachments)): ?>
-                <h3><?= t('Attachments') ?></h3>
-                <ul class="req-attachments">
-                    <?php foreach ($attachments as $att): ?>
-                        <li class="req-attachment-item">
-                            <a href="<?= $this->url->href('RequestController', 'downloadAttachment', array('plugin' => 'RequestPlugin', 'attachment_id' => $att['id'])) ?>"
-                               class="req-attachment-link" title="<?= t('Download') ?>">
-                                <i class="fa fa-paperclip"></i>
-                                <?= $this->text->e($att['filename']) ?>
-                            </a>
-                            <span class="req-attachment-meta">
-                                <?php if (!empty($att['size'])): ?>
-                                    (<?= round($att['size'] / 1024, 1) ?> KB)
-                                <?php endif ?>
-                                <?php if (!empty($att['created_at'])): ?>
-                                    — <?= $this->dt->datetime(strtotime($att['created_at'])) ?>
-                                <?php endif ?>
-                            </span>
-                        </li>
-                    <?php endforeach ?>
-                </ul>
+            <?php if (!empty($can_read_attachments)): ?>
+                <?= $this->render('RequestPlugin:request/attachments', array(
+                    'attachments' => $attachments, 'request_id' => $rq['id'], 'can_upload' => $can_upload_attachments,
+                )) ?>
             <?php endif ?>
 
             <?php if (!empty($rq['acceptance_note'])): ?>
@@ -101,14 +91,9 @@ $categoryLabel = isset($categories[$rq['category']]) ? $categories[$rq['category
             <h3><?= t('Actions') ?></h3>
             <?php if (!empty($can_edit)): ?>
                 <div class="req-edit-link" style="margin-bottom:12px;">
-                    <?= $this->url->link(
-                        t('Edit request'),
-                        'RequestController',
-                        'edit',
-                        array('plugin' => 'RequestPlugin', 'request_id' => $rq['id']),
-                        false,
-                        'btn btn-blue'
-                    ) ?>
+                    <a class="btn btn-blue js-modal-large req-edit-open" href="<?= $this->url->href('RequestController', 'edit', array('plugin' => 'RequestPlugin', 'request_id' => $rq['id'])) ?>">
+                        <i class="fa fa-pencil" aria-hidden="true"></i> <?= t('Edit request') ?>
+                    </a>
                 </div>
             <?php endif ?>
             <div class="req-action-help">

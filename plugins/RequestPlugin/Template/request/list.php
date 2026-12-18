@@ -84,6 +84,7 @@ function req_h($v) {
                     $status = isset($r['status']) ? $r['status'] : '';
                     $typeLabel = isset($r['type_label']) ? $r['type_label'] : '';
                 ?>
+                <div class="req-card-shell <?= !empty($r['can_delete']) ? 'req-card-has-delete' : '' ?>">
                 <a class="req-card <?= $scoreClass ?>" href="<?= $this->url->href('RequestController','show',array('plugin'=>'RequestPlugin','request_id'=>$r['id'])) ?>">
                     <div class="req-card-top">
                         <span class="req-card-ref"><?= $this->text->e($r['reference']) ?></span>
@@ -100,6 +101,15 @@ function req_h($v) {
                         <span><i class="fa fa-folder-o"></i> <?= $this->text->e(isset($r['project_name']) ? $r['project_name'] : '') ?></span>
                     </div>
                 </a>
+                <?php if (!empty($r['can_delete'])): ?>
+                    <?= $this->render('RequestPlugin:request/quick_delete', array(
+                        'id_field' => 'request_id', 'item_id' => $r['id'],
+                        'confirm_action' => 'confirmDelete', 'delete_action' => 'delete',
+                        'delete_label' => t('Delete request'),
+                        'confirm_message' => t('Delete this request?') . ' ' . $r['reference'],
+                    )) ?>
+                <?php endif ?>
+                </div>
                 <?php endforeach; ?>
             <?php endif; ?>
         </div>
@@ -158,6 +168,7 @@ function req_h($v) {
                     $status = isset($r['status']) ? $r['status'] : '';
                     $typeLabel = isset($r['type_label']) ? $r['type_label'] : '';
                 ?>
+                <div class="req-card-shell <?= !empty($r['can_delete']) ? 'req-card-has-delete' : '' ?>">
                 <a class="req-card <?= $scoreClass ?>" href="<?= $this->url->href('RequestController','show',array('plugin'=>'RequestPlugin','request_id'=>$r['id'])) ?>">
                     <div class="req-card-top">
                         <span class="req-card-ref"><?= $this->text->e($r['reference']) ?></span>
@@ -177,6 +188,15 @@ function req_h($v) {
                         <span><i class="fa fa-folder-o"></i> <?= $this->text->e(isset($r['project_name']) ? $r['project_name'] : '') ?></span>
                     </div>
                 </a>
+                <?php if (!empty($r['can_delete'])): ?>
+                    <?= $this->render('RequestPlugin:request/quick_delete', array(
+                        'id_field' => 'request_id', 'item_id' => $r['id'],
+                        'confirm_action' => 'confirmDelete', 'delete_action' => 'delete',
+                        'delete_label' => t('Delete request'),
+                        'confirm_message' => t('Delete this request?') . ' ' . $r['reference'],
+                    )) ?>
+                <?php endif ?>
+                </div>
                 <?php endforeach; ?>
             <?php endif; ?>
         </div>
@@ -191,9 +211,19 @@ function req_h($v) {
                 <div class="req-empty"><?= t('No requests.') ?></div>
             <?php else: ?>
                 <?php foreach ($requests as $r): ?>
-                    <a class="req-card" href="<?= $this->url->href('RequestController','show',array('plugin'=>'RequestPlugin','request_id'=>$r['id'])) ?>">
+                    <div class="req-card-shell <?= !empty($r['can_delete']) ? 'req-card-has-delete' : '' ?>">
+                <a class="req-card" href="<?= $this->url->href('RequestController','show',array('plugin'=>'RequestPlugin','request_id'=>$r['id'])) ?>">
                         <div class="req-card-title"><?= $this->text->e($r['title']) ?></div>
                     </a>
+                <?php if (!empty($r['can_delete'])): ?>
+                    <?= $this->render('RequestPlugin:request/quick_delete', array(
+                        'id_field' => 'request_id', 'item_id' => $r['id'],
+                        'confirm_action' => 'confirmDelete', 'delete_action' => 'delete',
+                        'delete_label' => t('Delete request'),
+                        'confirm_message' => t('Delete this request?') . ' ' . $r['reference'],
+                    )) ?>
+                <?php endif ?>
+                </div>
                 <?php endforeach; ?>
             <?php endif; ?>
         </div>

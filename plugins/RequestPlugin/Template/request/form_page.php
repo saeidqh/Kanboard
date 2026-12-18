@@ -11,6 +11,10 @@ echo $this->render('RequestPlugin:request/form', array(
     'projects' => isset($projects) ? $projects : array(),
     'values' => isset($values) ? $values : array(),
     'errors' => isset($errors) ? $errors : array(),
+    'document_types' => $document_types ?? array(),
+    'areas' => $areas ?? array(),
+    'disciplines' => $disciplines ?? array(),
+    'departments' => $departments ?? array(),
 ));
 ?>
 </div>

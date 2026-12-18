@@ -25,6 +25,7 @@ try {
 
     if ($uid > 0) {
         $inboxCount = (int) $this->db->table('requests')
+            ->eq('is_deleted', 0)
             ->eq('current_holder_id', $uid)
             ->neq('status', 'completed')
             ->neq('status', 'cancelled')

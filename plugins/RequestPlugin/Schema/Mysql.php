@@ -2,7 +2,7 @@
 
 namespace Kanboard\Plugin\RequestPlugin\Schema;
 
-const VERSION = 6;
+const VERSION = 9;
 
 function version_1($pdo)
 {
@@ -317,4 +317,48 @@ function version_6($pdo)
     try {
         $pdo->exec("UPDATE request_types SET title = 'Document/Activity Change Request', description = 'Request for additional removal/change of document/Activity related to WBS' WHERE code = 'document'");
     } catch (Exception $e) {}
+}
+
+/**
+ * Version 7 is already recorded in the deployed database snapshot.
+ * Use version 8 so existing installations run this additive migration.
+ */
+function version_8($pdo)
+{
+    $columns = array(
+        'is_deleted' => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'deleted_by' => 'INT NULL DEFAULT NULL',
+        'deleted_at' => 'DATETIME NULL DEFAULT NULL',
+    );
+    foreach ($columns as $name => $definition) {
+        $statement = $pdo->query("SHOW COLUMNS FROM requests LIKE " . $pdo->quote($name));
+        if (!$statement->fetch(\PDO::FETCH_ASSOC)) {
+            $pdo->exec("ALTER TABLE requests ADD COLUMN " . $name . " " . $definition);
+        }
+    }
+    $statement = $pdo->query("SHOW INDEX FROM requests WHERE Key_name = 'idx_requests_source_deleted'");
+    if (!$statement->fetch(\PDO::FETCH_ASSOC)) {
+        $pdo->exec("CREATE INDEX idx_requests_source_deleted ON requests (source_task_id, is_deleted)");
+    }
+}
+
+
+/** Additive attachment audit migration; old files stay active. */
+function version_9($pdo)
+{
+    $columns = array(
+        'is_deleted' => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'deleted_by' => 'INT NULL DEFAULT NULL',
+        'deleted_at' => 'DATETIME NULL DEFAULT NULL',
+    );
+    foreach ($columns as $name => $definition) {
+        $statement = $pdo->query("SHOW COLUMNS FROM request_attachments LIKE " . $pdo->quote($name));
+        if (!$statement->fetch(\PDO::FETCH_ASSOC)) {
+            $pdo->exec("ALTER TABLE request_attachments ADD COLUMN " . $name . " " . $definition);
+        }
+    }
+    $statement = $pdo->query("SHOW INDEX FROM request_attachments WHERE Key_name = 'idx_req_att_active'");
+    if (!$statement->fetch(\PDO::FETCH_ASSOC)) {
+        $pdo->exec("CREATE INDEX idx_req_att_active ON request_attachments (request_id, is_deleted)");
+    }
 }

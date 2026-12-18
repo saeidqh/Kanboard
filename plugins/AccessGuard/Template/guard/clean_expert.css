@@ -17,10 +17,12 @@ input[name="search"],
     /* مخفی‌سازی فقط منوی کشویی هدر (پروفایل کاربر)، نه اسم ستون‌ها */
     .page-header .dropdown-menu,
     header .dropdown-menu {
-        display: none !important;
+           display: none !important;
+*/
     }
 .project-header .dropdown-component > .dropdown > a.action-menu[title="Configure this project"] {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 /* ۱. نمایش دکمه آواتار و پروفایل در هدر */
@@ -31,30 +33,35 @@ header .dropdown > a.dropdown-menu-link-icon {
 /* ۲. مخفی کردن گزینه‌های خاص یا کل منوی کشویی زیرین وقتی باز می‌شود */
 /* اگر می‌خواهی وقتی روی پروفایل کلیک شد، منوی زیر آن باز نشود یا گزینه‌های خاصی مخفی شوند: */
 header .dropdown > .dropdown-menu {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 /* حذف کامل ردیف‌های خالی منوی پروفایل (لینک مخفی‌شده، li والدش هم مخفی شود) */
 .dropdown-submenu-open li:has(a[href*="dashboard"]),
 .dropdown-submenu-open li:has(a[href*="/projects"]),
 .dropdown-submenu-open li:has(a[href*="docs.kanboard.org"]) {
-    display: none !important;
+       display: none !important;
+*/
 }
 /* مخفی‌سازی My profile در منوی پروفایل */
 .dropdown-submenu-open li:has(a[href*="/user/show/"]) {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 /* مخفی‌سازی فقط ردیف معرفی پروژه در داشبورد 
 #dashboard .table-list > .table-list-row {
-    display: none !important;
+       display: none !important;
+*/
 }
 */
 
 
 /* مخفی کردن آیکون فلش منوی کشویی در کنار شماره تسک */
 .table-list-row .dropdown > a.dropdown-menu-link-icon.dropdown-menu i.fa-caret-down {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 /* غیرفعال کردن قابلیت کلیک و لینک بودن شماره تسک */
@@ -79,13 +86,16 @@ header .dropdown > .dropdown-menu {
 }
 
 .task-summary-column a[href*="/board/"] {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 /* پنهان‌کردن برچسب و فیلد انتخاب مسئول در مودال افزودن ساب‌تسک */
-label[for="form-user_id"],
-select#form-user_id {
-    display: none !important;
+/* hierarchical subtask assignee enabled
+   label[for="form-user_id"],
+   select#form-user_id {
+       display: none !important;
+*/
 }
 /* نمایش کامل هدرها در جدول ساب‌تسک‌های تسک */
 table.subtasks-table thead {
@@ -106,7 +116,8 @@ table.subtasks-table th {
 /* پنهان‌کردن گزینه Move position در منوی کناری جزئیات تسک */
 .sidebar li:has(a[href*="/position/show"]),
 .sidebar a[href*="/position/show"] {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 
@@ -114,7 +125,8 @@ table.subtasks-table th {
 /* مخفی کردن گزینه Change password در منوی کاربری */
 .sidebar ul li a[href*="/user/password"],
 .sidebar ul li:has(a[href*="/user/password"]) {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 
@@ -129,27 +141,31 @@ a[href*="gantt"],
 a[href*="project/create"],
 a[href*="TaskCreationController"],
 .board-add-icon {
-    display: none !important;
+       display: none !important;
+*/
 }
 /* ==========================================================
    مخفی‌سازی فقط علامت چرخ‌دنده (منوی ویرایش/حذف) روی ساب‌تسک‌ها
    بدون اثرگذاری روی دکمه Start/Stop تایمر
    ========================================================== */
 .subtasks-table .dropdown > a.dropdown-menu-link-icon {
-    display: none !important;
+       display: none !important;
+*/
 }
 /* ==========================================================
    مخفی‌سازی نمای گانت در بالای صفحات پروژه/تسک
    ========================================================== */
 #main .views-switcher-component a.view-gantt,
 .views li:has(a.view-gantt) {
-    display: none !important;
+       display: none !important;
+*/
 }
 /* ==========================================================
    مخفی‌سازی دکمه/علامت تیک تغییر وضعیت (Completion) ساب‌تسک
    ========================================================== */
 a.js-subtask-toggle-status {
-    display: none !important;
+       display: none !important;
+*/
 }
 /* ۳. مخفی‌سازی تب‌های Overview، Gantt و Documentation در سطح پروژه */
 .activity-header ul.nav.nav-tabs li a[href*="OverviewController"],
@@ -160,7 +176,8 @@ a.js-subtask-toggle-status {
 .activity-header ul.nav.nav-tabs li:has(a[href*="OverviewController"]),
 .activity-header ul.nav.nav-tabs li:has(a[href*="GanttController"]),
 .activity-header ul.nav.nav-tabs li:has(a[href*="Documentation"]) {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 /* ۴. مخفی‌سازی عناصر صفحه جزئیات تسک (Overview، List، ویرایش، کپی و جابجایی) */
@@ -171,7 +188,8 @@ a.js-subtask-toggle-status {
 .activity-header a[href*="BoardViewController"],
 a[href*="BoardViewController"][title*="Board"],
 a[href*="OverviewController"] {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 /* مخفی کردن دکمه‌های مدیریت، ویرایش، Duplicate و Move در سایدبار صفحه تسک */
@@ -184,7 +202,8 @@ a[href*="TaskMoveProjectController"],  /* Move to project */
 .sidebar ul li a[href*="copy-to-project"],
 .sidebar ul li a[href*="move"],
 .sidebar ul li a[href*="move-position"] {
-    display: none !important;
+       display: none !important;
+*/
 }
 /* ==========================================================
    اصلاحیه قطعی: مخفی‌سازی تب‌های Overview، List و دکمه Move position در صفحه تسک
@@ -194,7 +213,8 @@ a[href*="TaskMoveProjectController"],  /* Move to project */
 .activity-header li:has(a[href*="/overview"]),
 a[href*="/overview"],
 .page-header ul.nav.nav-tabs li:first-child {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 /* ۲. مخفی کردن تب List (BoardViewController) در صفحه جزئیات تسک */
@@ -202,7 +222,8 @@ a[href*="/overview"],
 .activity-header li:has(a[href*="/list"]),
 
 a[href*="/list"] {
-    display: none !important;
+       display: none !important;
+*/
 }
 /* ==========================================================
    اصلاح نهایی تب‌های بالای برد: فقط Board بماند
@@ -213,7 +234,8 @@ a[href*="/list"] {
 .views li:has(a.view-list),
 a.view-overview,
 a.view-list {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 /* تضمین نمایش تب Board */
@@ -225,7 +247,8 @@ a.view-list {
 /* ۳. مخفی کردن گزینه Move position در انتهای سایدبار تسک */
 .sidebar ul li a[href*="move-position"],
 a[href*="TaskMovePositionController"] {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 /* ==========================================================
@@ -233,7 +256,8 @@ a[href*="TaskMovePositionController"] {
    ========================================================== */
 .task-board-header a[href*="edit"],
 .task-board-header .fa-edit {
-    display: none !important;
+       display: none !important;
+*/
 }
 /* ==========================================================
    مخفی‌سازی Overview سایدبار، Project management و My activity stream
@@ -242,22 +266,26 @@ a[href*="TaskMovePositionController"] {
 /* ۱. مخفی کردن تب Overview در سایدبار داشبورد */
 .sidebar #dashboard a[href*="dashboard"],
 .sidebar li:has(a[href*="dashboard"]) {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 /* ۲. مخفی کردن دکمه Project management در هدر بالای داشبورد */
 .page-header a[href*="projects"] {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 /* ۳. مخفی کردن دکمه My activity stream در هدر بالای داشبورد */
 .page-header a[href*="my-activity"] {
-    display: none !important;
+       display: none !important;
+*/
 }
 
 /* ==========================================================
    مخفی‌سازی آمار و اسامی ستون‌ها در خلاصه پروژه روی داشبورد
    ========================================================== */
 .table-list-row .table-list-details {
-    display: none !important;
+       display: none !important;
+*/
 }

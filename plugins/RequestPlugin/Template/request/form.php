@@ -19,7 +19,7 @@ $projects = isset($projects) ? $projects : array();
             <?php endif; ?>
         </div>
         <h2><?= t('Create request') ?></h2>
-        <p class="req-modal-sub"><?= t('Fill in the sections below, then send to the right role.') ?></p>
+        <p class="req-modal-sub"><?= t('Fill in the sections below. Leave the recipient empty to keep the request in your Inbox.') ?></p>
     </div>
 
     <form method="post"
@@ -40,13 +40,23 @@ $projects = isset($projects) ? $projects : array();
             <input type="hidden" name="project_id" value="<?= $fixedProjectId ?>">
         <?php endif; ?>
 
+        <?php if (!empty($errors)): ?>
+            <div class="req-create-errors" role="alert">
+                <?php foreach ($errors as $messages): ?>
+                    <?php foreach ((array) $messages as $message): ?>
+                        <div><?= $this->text->e($message) ?></div>
+                    <?php endforeach; ?>
+                <?php endforeach; ?>
+                <small><?= t('If you selected files, select them again before submitting.') ?></small>
+            </div>
+        <?php endif; ?>
         <!-- Section: Basics -->
         <section class="req-section">
             <div class="req-section-title"><i class="fa fa-file-text-o"></i> <?= t('Basics') ?></div>
             <div class="req-section-body">
                 <div class="form-group">
                     <label for="req-title"><?= t('Title') ?> <span class="req-req">*</span></label>
-                    <input type="text" name="title" id="req-title" required
+                    <input type="text" name="title" id="req-title" required maxlength="255"
                            placeholder="<?= t('Short clear title') ?>"
                            value="<?= isset($values['title']) ? $this->text->e($values['title']) : '' ?>">
                     <?php if (!empty($errors['title'])): ?>
@@ -61,7 +71,7 @@ $projects = isset($projects) ? $projects : array();
                 <div class="req-row-2">
                     <div class="form-group">
                         <label for="req-ref"><?= t('Reference') ?></label>
-                        <input type="text" name="external_reference" id="req-ref"
+                        <input type="text" name="external_reference" id="req-ref" maxlength="128"
                                placeholder="<?= t('Optional external reference') ?>"
                                value="<?= isset($values['external_reference']) ? $this->text->e($values['external_reference']) : '' ?>">
                     </div>
@@ -111,7 +121,7 @@ $projects = isset($projects) ? $projects : array();
                                 <option value="">—</option>
                                 <?php foreach ($levels as $lv): ?>
                                     <option value="<?= $this->text->e($lv['code']) ?>"
-                                            data-coeff="<?= $this->text->e($lv['coefficient']) ?>">
+                                            data-coeff="<?= $this->text->e($lv['coefficient']) ?>" <?= isset($values['impact']) && is_array($values['impact']) && ($values['impact'][$dim['code']] ?? '') === $lv['code'] ? 'selected' : '' ?>>
                                         <?= $this->text->e($lv['label']) ?>
                                     </option>
                                 <?php endforeach; ?>
@@ -135,11 +145,11 @@ $projects = isset($projects) ? $projects : array();
             <div class="req-section-title"><i class="fa fa-briefcase"></i> <?= t('Project details') ?></div>
             <div class="req-section-body">
                 <div class="req-row-2">
-                    <div class="form-group"><label><?= t('Proposed start date') ?></label><input type="date" name="extra_start"></div>
-                    <div class="form-group"><label><?= t('Proposed end date') ?></label><input type="date" name="extra_end"></div>
+                    <div class="form-group"><label><?= t('Proposed start date') ?></label><input type="date" name="extra_start" value="<?= $this->text->e($values['extra_start'] ?? '') ?>"></div>
+                    <div class="form-group"><label><?= t('Proposed end date') ?></label><input type="date" name="extra_end" value="<?= $this->text->e($values['extra_end'] ?? '') ?>"></div>
                 </div>
-                <div class="form-group"><label><?= t('Budget estimate') ?></label><input type="text" name="extra_budget" placeholder="e.g. 50,000 USD"></div>
-                <div class="form-group"><label><?= t('Business justification') ?></label><textarea name="extra_justification" rows="3"></textarea></div>
+                <div class="form-group"><label><?= t('Budget estimate') ?></label><input type="text" name="extra_budget" value="<?= $this->text->e($values['extra_budget'] ?? '') ?>" placeholder="e.g. 50,000 USD"></div>
+                <div class="form-group"><label><?= t('Business justification') ?></label><textarea name="extra_justification" rows="3"><?= $this->text->e($values['extra_justification'] ?? '') ?></textarea></div>
             </div>
         </section>
         <?php elseif ($code === 'document'):
@@ -206,17 +216,6 @@ $projects = isset($projects) ? $projects : array();
         <section class="req-section req-doc-common">
             <div class="req-section-title"><i class="fa fa-sitemap"></i> Organization & schedule</div>
             <div class="req-section-body req-row-2">
-                <?php if (!$fixedProjectId): ?>
-                <div class="form-group">
-                    <label>Project</label>
-                    <select name="project_id" id="req-doc-project">
-                        <option value="">— Select project —</option>
-                        <?php foreach ($projects as $pr): ?>
-                            <option value="<?= (int)$pr['id'] ?>" <?= (!empty($values['project_id']) && (int)$values['project_id'] === (int)$pr['id']) ? 'selected' : '' ?>><?= $this->text->e($pr['name']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <?php endif; ?>
                 <div class="form-group">
                     <label>Department</label>
                     <select name="department_id">
@@ -243,18 +242,18 @@ $projects = isset($projects) ? $projects : array();
         <section class="req-section">
             <div class="req-section-title"><i class="fa fa-cogs"></i> <?= t('Technical details') ?></div>
             <div class="req-section-body">
-                <div class="form-group"><label><?= t('System / Area') ?></label><input type="text" name="extra_system"></div>
+                <div class="form-group"><label><?= t('System / Area') ?></label><input type="text" name="extra_system" value="<?= $this->text->e($values['extra_system'] ?? '') ?>"></div>
                 <div class="form-group"><label><?= t('Urgency') ?></label>
-                    <select name="extra_urgency"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>
+                    <select name="extra_urgency"><option value="low" <?= ($values['extra_urgency'] ?? 'low') === 'low' ? 'selected' : '' ?>>Low</option><option value="medium" <?= ($values['extra_urgency'] ?? '') === 'medium' ? 'selected' : '' ?>>Medium</option><option value="high" <?= ($values['extra_urgency'] ?? '') === 'high' ? 'selected' : '' ?>>High</option></select>
                 </div>
-                <div class="form-group"><label><?= t('Suggested solution') ?></label><textarea name="extra_solution" rows="3"></textarea></div>
+                <div class="form-group"><label><?= t('Suggested solution') ?></label><textarea name="extra_solution" rows="3"><?= $this->text->e($values['extra_solution'] ?? '') ?></textarea></div>
             </div>
         </section>
         <?php else: ?>
         <section class="req-section">
             <div class="req-section-title"><i class="fa fa-info-circle"></i> <?= t('Additional details') ?></div>
             <div class="req-section-body">
-                <div class="form-group"><textarea name="extra_details" rows="3" placeholder="<?= t('Any extra information…') ?>"></textarea></div>
+                <div class="form-group"><textarea name="extra_details" rows="3" placeholder="<?= t('Any extra information…') ?>"><?= $this->text->e($values['extra_details'] ?? '') ?></textarea></div>
             </div>
         </section>
         <?php endif; ?>
@@ -264,7 +263,9 @@ $projects = isset($projects) ? $projects : array();
             <div class="req-section-title"><i class="fa fa-users"></i> <?= t('Send to') ?></div>
             <?php
             $targetsJson = array();
+            $selectedRoleKey = '';
             foreach ($roleTargets as $key => $t) {
+                if (!empty($values['owner_role_id']) && (int) $values['owner_role_id'] === (int) $t['role_id']) { $selectedRoleKey = (string) $key; }
                 $users = array();
                 if (!empty($t['users']) && is_array($t['users'])) {
                     foreach ($t['users'] as $uid => $uname) {
@@ -282,28 +283,31 @@ $projects = isset($projects) ? $projects : array();
             }
             $targetsJsonStr = json_encode($targetsJson, JSON_UNESCAPED_UNICODE);
             ?>
+            <div class="req-section-body"><p class="req-recipient-help"><?= t('Optional: leave both fields empty to keep the request in your own Inbox.') ?></p></div>
             <div class="req-section-body req-row-2"
                  data-hr-person-first="request"
                  data-hr-targets="<?= $this->text->e($targetsJsonStr) ?>">
                 <div class="form-group">
-                    <label><?= t('Recipient') ?> <span class="req-req">*</span></label>
+                    <label for="form-assignee_id"><?= t('Recipient') ?></label>
                     <select name="assignee_id" id="form-assignee_id"
                             class="hr-person-select hr-user-select"
-                            data-placeholder="<?= t('Select person') ?>"
+                            data-placeholder="<?= t('Keep in my Inbox') ?>"
+                            data-selected="<?= $this->text->e($values['assignee_id'] ?? '') ?>"
                             data-vacant-label="<?= t('Vacant roles (no person)') ?>">
-                        <option value="">— <?= t('Select person') ?> —</option>
+                        <option value="">— <?= t('Keep in my Inbox') ?> —</option>
                     </select>
                     <?php if (!empty($errors['assignee_id'])): ?>
                         <span class="form-error"><?= $this->text->e($errors['assignee_id'][0]) ?></span>
                     <?php endif; ?>
                 </div>
                 <div class="form-group">
-                    <label><?= t('Role + Project') ?> <span class="req-req">*</span></label>
-                    <select id="hr-role-select" class="hr-role-select" required
+                    <label for="hr-role-select"><?= t('Role + Project') ?> <span class="req-req req-recipient-required" hidden>*</span></label>
+                    <select id="hr-role-select" class="hr-role-select"
+                            data-selected="<?= $this->text->e($selectedRoleKey) ?>"
                             data-placeholder="<?= t('Select role') ?>">
                         <option value="">— <?= t('Select person first') ?> —</option>
                     </select>
-                    <input type="hidden" name="owner_role_id" id="hr-owner-role-id" class="hr-owner-role-id" value="">
+                    <input type="hidden" name="owner_role_id" id="hr-owner-role-id" class="hr-owner-role-id" value="<?= $this->text->e($values['owner_role_id'] ?? '') ?>">
                     <p id="hr-vacant-hint" class="hr-vacant-hint req-hint-warn" style="display:none;">
                         <?= t('This role is vacant – request will be addressed to the role') ?>
                     </p>
@@ -316,19 +320,18 @@ $projects = isset($projects) ? $projects : array();
             <div class="req-section-title"><i class="fa fa-paperclip"></i> <?= t('Attachment & comment') ?></div>
             <div class="req-section-body">
                 <div class="form-group">
-                    <label><?= t('Attachment') ?> <small class="req-muted">(max 20 MB)</small></label>
-                    <input type="file" name="attachment" accept="*/*">
+                    <?= $this->render('RequestPlugin:request/file_picker') ?>
                 </div>
                 <div class="form-group">
                     <label><?= t('Comment') ?></label>
-                    <textarea name="initial_comment" rows="2" placeholder="<?= t('Optional note for the recipient') ?>"></textarea>
+                    <textarea name="initial_comment" rows="2" placeholder="<?= t('Optional note for the recipient') ?>"><?= $this->text->e($values['initial_comment'] ?? '') ?></textarea>
                 </div>
             </div>
         </section>
 
         <div class="req-form-actions">
             <button type="submit" class="btn req-btn-send">
-                <i class="fa fa-paper-plane"></i> <?= t('Send request') ?>
+                <i class="fa fa-paper-plane"></i> <span data-req-send-label="<?= $this->text->e(t('Send request')) ?>" data-req-keep-label="<?= $this->text->e(t('Create request')) ?>"><?= t('Create request') ?></span>
             </button>
         </div>
     </form>

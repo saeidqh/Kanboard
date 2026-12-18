@@ -608,7 +608,7 @@ class ReportModel extends Base
 
         try {
             // Prefer source_task_id; also linked_task_id
-            $rows = $this->db->table('requests')
+            $rows = $this->db->table('requests')->eq('is_deleted', 0)
                 ->beginOr()
                 ->in('source_task_id', $taskIds)
                 ->in('linked_task_id', $taskIds)
@@ -616,7 +616,7 @@ class ReportModel extends Base
                 ->findAll();
         } catch (\Exception $e) {
             try {
-                $rows = $this->db->table('requests')
+                $rows = $this->db->table('requests')->eq('is_deleted', 0)
                     ->in('source_task_id', $taskIds)
                     ->findAll();
             } catch (\Exception $e2) {

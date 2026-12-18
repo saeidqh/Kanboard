@@ -34,9 +34,14 @@ class Plugin extends Base
         $this->route->addRoute('/requests/users/:project_id', 'RequestController', 'users', 'RequestPlugin');
         $this->route->addRoute('/requests/complete/:request_id', 'RequestController', 'complete', 'RequestPlugin');
         $this->route->addRoute('/requests/attachment/:attachment_id', 'RequestController', 'downloadAttachment', 'RequestPlugin');
+        $this->route->addRoute('/requests/attachments/upload/:request_id', 'RequestController', 'uploadAttachments', 'RequestPlugin');
+        $this->route->addRoute('/requests/attachments/delete-confirm/:attachment_id', 'RequestController', 'confirmAttachmentDelete', 'RequestPlugin');
+        $this->route->addRoute('/requests/attachments/delete/:attachment_id', 'RequestController', 'deleteAttachment', 'RequestPlugin');
         $this->route->addRoute('/requests/inbox-count', 'RequestController', 'inboxCount', 'RequestPlugin');
         $this->route->addRoute('/requests/edit/:request_id', 'RequestController', 'edit', 'RequestPlugin');
         $this->route->addRoute('/requests/update/:request_id', 'RequestController', 'update', 'RequestPlugin');
+        $this->route->addRoute('/requests/delete-confirm/:request_id', 'RequestController', 'confirmDelete', 'RequestPlugin');
+        $this->route->addRoute('/requests/delete/:request_id', 'RequestController', 'delete', 'RequestPlugin');
 
         $this->template->hook->attach('template:project-list:menu:after', 'RequestPlugin:layout/menu');
         $this->template->hook->attach('template:dashboard:sidebar', 'RequestPlugin:layout/menu');
@@ -84,6 +89,11 @@ class Plugin extends Base
             if (empty($_SESSION['request_convert_values']) || !is_array($_SESSION['request_convert_values'])) {
                 return $default_values;
             }
+            $requestId = (int) ($_SESSION['request_convert_id'] ?? 0);
+            if ($requestId <= 0 || !$this->requestModel->getById($requestId)) {
+                unset($_SESSION['request_convert_id'], $_SESSION['request_convert_values']);
+                return $default_values;
+            }
             $pre = $_SESSION['request_convert_values'];
             // Only apply once per form open; keep request_convert_id until aftersave
             foreach ($pre as $k => $v) {
@@ -97,7 +107,7 @@ class Plugin extends Base
         $this->hook->on('model:task:creation:aftersave', function ($taskId) {
             $requestId = isset($_SESSION['request_convert_id']) ? (int) $_SESSION['request_convert_id'] : 0;
             if ($requestId > 0 && $taskId) {
-                $this->db->table('requests')->eq('id', $requestId)->update(array(
+                $this->db->table('requests')->eq('id', $requestId)->eq('is_deleted', 0)->update(array(
                     'linked_task_id' => (int) $taskId,
                     'converted_by' => (int) $this->userSession->getId(),
                     'converted_at' => date('Y-m-d H:i:s'),
@@ -137,7 +147,7 @@ class Plugin extends Base
     public function getPluginName() { return 'Request'; }
     public function getPluginDescription() { return 'Typed requests with org hierarchy, impact scoring, attachments, task links'; }
     public function getPluginAuthor() { return 'Custom'; }
-    public function getPluginVersion() { return '1.2.5'; }
+    public function getPluginVersion() { return '1.6.0'; }
     public function getCompatibleVersion() { return '>=1.2.0'; }
     public function getPluginHomepage() { return ''; }
 }

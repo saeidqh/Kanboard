@@ -1,0 +1,49 @@
+/* Scoped to the new private board card indicators. */
+.task-board .twt-board-indicators {
+    margin: 5px 0 4px;
+    padding: 0;
+    line-height: 1.35;
+}
+.task-board .twt-board-badge-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+}
+.task-board .twt-board-badge {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 2px 6px;
+    font-size: 11px;
+    line-height: 1.4;
+    font-weight: 700;
+    white-space: nowrap;
+    direction: ltr;
+}
+.task-board .twt-board-forward {
+    background: #fee2e2;
+    color: #a41625;
+    border-color: #f3a1a8;
+}
+.task-board .twt-board-requests {
+    background: #dbeafe;
+    color: #174e9c;
+    border-color: #9ac3f9;
+}
+.task-board .twt-board-transfer-time {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 3px;
+    font-size: 10px;
+    opacity: .85;
+    direction: ltr;
+    justify-content: flex-start;
+}
+.task-board .twt-board-transfer-time time {
+    overflow-wrap: anywhere;
+}

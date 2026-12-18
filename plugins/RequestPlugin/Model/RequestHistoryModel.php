@@ -10,15 +10,17 @@ class RequestHistoryModel extends Base
 
     public function add($requestId, $userId, $action, $fromUserId = null, $toUserId = null, $note = null)
     {
-        return $this->db->table(self::TABLE)->persist(array(
-            'request_id' => (int) $requestId,
-            'user_id' => (int) $userId,
-            'action' => $action,
-            'from_user_id' => $fromUserId ? (int) $fromUserId : null,
-            'to_user_id' => $toUserId ? (int) $toUserId : null,
-            'note' => $note,
-            'created_at' => date('Y-m-d H:i:s'),
-        ));
+        return $this->requestModel->withActiveRequest($requestId, function () use ($requestId, $userId, $action, $fromUserId, $toUserId, $note) {
+            return $this->db->table(self::TABLE)->persist(array(
+                'request_id' => (int) $requestId,
+                'user_id' => (int) $userId,
+                'action' => $action,
+                'from_user_id' => $fromUserId ? (int) $fromUserId : null,
+                'to_user_id' => $toUserId ? (int) $toUserId : null,
+                'note' => $note,
+                'created_at' => date('Y-m-d H:i:s'),
+            ));
+        });
     }
 
     public function getAll($requestId)

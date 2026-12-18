@@ -110,7 +110,7 @@ class RequestModel extends Base
         $requestId = $this->db->table(self::TABLE)->persist($data);
 
         if ($requestId) {
-            $this->requestHistoryModel->add($requestId, $userId, 'created', null, (int) $values['assignee_id'], t('Request created and submitted'));
+            $this->requestHistoryModel->add($requestId, $userId, 'created', null, (int) $values['assignee_id'], ((int) $values['assignee_id'] === (int) $userId ? t('Request created and kept in own Inbox') : t('Request created and submitted')));
             if (!empty($values['impact_rows']) && is_array($values['impact_rows'])) {
                 foreach ($values['impact_rows'] as $row) {
                     $this->db->table('request_impact_scores')->persist(array(
@@ -128,9 +128,121 @@ class RequestModel extends Base
         return $requestId;
     }
 
+    /**
+     * Normal reads and writes must never include archived soft-deleted rows.
+     * generateReference intentionally uses the entire table to avoid reusing references.
+     */
+    private function activeRequests()
+    {
+        return $this->db->table(self::TABLE)->eq('is_deleted', 0);
+    }
+
+    public function withActiveRequest($requestId, callable $callback)
+    {
+        $ownTransaction = !$this->db->getConnection()->inTransaction();
+        try {
+            if ($ownTransaction) {
+                $this->db->startTransaction();
+            }
+            $sql = 'SELECT id FROM requests WHERE id = ? AND is_deleted = 0';
+            if (DB_DRIVER !== 'sqlite') {
+                $sql .= ' FOR UPDATE';
+            }
+            $statement = $this->db->execute($sql, array((int) $requestId));
+            if (!$statement || !$statement->fetch(\PDO::FETCH_ASSOC)) {
+                if ($ownTransaction) { $this->db->cancelTransaction(); }
+                return false;
+            }
+            $result = $callback();
+            if ($ownTransaction) {
+                if (!$result) { $this->db->cancelTransaction(); }
+                else { $this->db->closeTransaction(); }
+            }
+            return $result;
+        } catch (\Throwable $e) {
+            if ($ownTransaction) { $this->db->cancelTransaction(); }
+            $this->logger->error('RequestPlugin: live request write failed for request #' . (int) $requestId);
+            return false;
+        }
+    }
+
+    private $deletePrivilegeCache = array();
+
+    public function canDelete(array $rq)
+    {
+        $userId = (int) $this->userSession->getId();
+        if ($userId <= 0 || empty($rq['id']) || !empty($rq['is_deleted'])) {
+            return false;
+        }
+        if ($this->userSession->isAdmin() || (int) $rq['requester_id'] === $userId) {
+            return true;
+        }
+        // Match the existing HierarchicalRoles global virtual-role policy.
+        if (!array_key_exists($userId, $this->deletePrivilegeCache)) {
+            try {
+                $this->deletePrivilegeCache[$userId] = (bool) $this->helper->hierarchicalRoleHelper->userHasVirtualRole($userId);
+            } catch (\Throwable $e) {
+                $this->deletePrivilegeCache[$userId] = false;
+            }
+        }
+        return $this->deletePrivilegeCache[$userId];
+    }
+
+    public function canEdit(array $rq, $userId)
+    {
+        return (int) $userId > 0 && empty($rq['is_deleted'])
+            && (int) $rq['requester_id'] === (int) $userId
+            && !in_array($rq['status'], array(self::STATUS_COMPLETED, self::STATUS_CANCELLED, self::STATUS_REJECTED), true);
+    }
+
+    /**
+     * Single delete command for all request types. No physical DELETE or
+     * cascading task/file removal. Conditional update avoids duplicate audit
+     * events when two authorized users submit deletion at the same time.
+     */
+    public function softDelete($requestId)
+    {
+        $rq = $this->getById((int) $requestId);
+        if (!$rq || !$this->canDelete($rq)) {
+            return false;
+        }
+        $actorId = (int) $this->userSession->getId();
+        $now = date('Y-m-d H:i:s');
+        try {
+            $this->db->startTransaction();
+            $statement = $this->db->execute(
+                'UPDATE requests SET is_deleted = 1, deleted_by = ?, deleted_at = ?, updated_at = ? WHERE id = ? AND is_deleted = 0',
+                array($actorId, $now, $now, (int) $requestId)
+            );
+            if (!$statement || $statement->rowCount() !== 1) {
+                $this->db->cancelTransaction();
+                return false;
+            }
+            $historyId = $this->db->table('request_history')->persist(array(
+                'request_id' => (int) $requestId,
+                'user_id' => $actorId,
+                'action' => 'deleted',
+                'from_user_id' => null,
+                'to_user_id' => null,
+                'note' => 'Request soft-deleted',
+                'created_at' => $now,
+            ));
+            if (!$historyId) {
+                $this->db->cancelTransaction();
+                return false;
+            }
+            $this->db->closeTransaction();
+            return true;
+        } catch (\Throwable $e) {
+            $this->db->cancelTransaction();
+            $this->logger->error('RequestPlugin: soft delete failed for request #' . (int) $requestId);
+            return false;
+        }
+    }
+
     public function getById($requestId)
     {
-        return $this->db->table(self::TABLE)->eq('id', $requestId)->findOne();
+        return $this->activeRequests()->eq('id', $requestId)->findOne();
     }
 
     public function getByIdWithUsers($requestId)
@@ -157,6 +269,57 @@ class RequestModel extends Base
     }
 
 
+    public function getImpactEditContext(array $rq)
+    {
+        $result = array('impact_dimensions' => array(), 'impact_levels' => array(), 'impact_selected' => array());
+        if (!in_array($rq['request_type'], array('risk', 'issue'), true)) {
+            return $result;
+        }
+        $result['impact_dimensions'] = $this->requestTypeModel->getDimensions($rq['request_type']);
+        $result['impact_levels'] = $this->requestTypeModel->getLevels();
+        foreach ($this->db->table('request_impact_scores')->eq('request_id', (int) $rq['id'])->findAll() as $row) {
+            $result['impact_selected'][$row['dimension_code']] = $row['level_code'];
+        }
+        return $result;
+    }
+
+    /**
+     * Only recalculate scores when the user explicitly enables score editing.
+     * Scores and coefficients are calculated on the server, not accepted from POST.
+     */
+    public function prepareImpactEdit(array $rq, array $values)
+    {
+        if (empty($values['update_impact']) || !in_array($rq['request_type'], array('risk', 'issue'), true)) {
+            return null;
+        }
+        $context = $this->getImpactEditContext($rq);
+        $dimensions = $context['impact_dimensions'];
+        $levels = $context['impact_levels'];
+        if (!$dimensions || !$levels || !isset($values['impact']) || !is_array($values['impact'])) {
+            return false;
+        }
+        $allowedLevels = array_column($levels, 'code');
+        $selected = array();
+        foreach ($dimensions as $dim) {
+            $code = $dim['code'];
+            $level = $values['impact'][$code] ?? '';
+            if (!is_string($level) || ($level !== '' && !in_array($level, $allowedLevels, true))
+                || ($level === '' && $rq['request_type'] === 'risk')) {
+                return false;
+            }
+            if ($level !== '') {
+                $selected[$code] = $level;
+            }
+        }
+        $old = $context['impact_selected'];
+        ksort($old);
+        ksort($selected);
+        if ($old === $selected) {
+            return null;
+        }
+        return $this->requestTypeModel->computeScore($dimensions, $levels, $selected);
+    }
+
     /**
      * Update request fields (only by creator, and only while still open).
      */
@@ -166,19 +329,20 @@ class RequestModel extends Base
         if (!$rq) {
             return false;
         }
-        if ((int) $rq['requester_id'] !== (int) $userId) {
-            return false;
-        }
-        if (in_array($rq['status'], array('completed', 'cancelled', 'rejected'), true)) {
+        if (!$this->canEdit($rq, $userId)) {
             return false;
         }
 
         $allowed = array(
             'title', 'description', 'category', 'priority',
             'due_date', 'needed_by', 'external_reference',
-            'doc_subtype', 'document_type_id', 'area_id',
-            'discipline_id', 'department_id', 'man_hours', 'start_date',
         );
+        if ($rq['request_type'] === 'document') {
+            $allowed = array_merge($allowed, array(
+                'doc_subtype', 'document_type_id', 'area_id', 'discipline_id',
+                'department_id', 'man_hours', 'start_date',
+            ));
+        }
         $data = array('updated_at' => date('Y-m-d H:i:s'));
         foreach ($allowed as $key) {
             if (array_key_exists($key, $values)) {
@@ -198,30 +362,70 @@ class RequestModel extends Base
             }
         }
 
-        $ok = $this->db->table(self::TABLE)->eq('id', (int) $requestId)->update($data);
-        if ($ok) {
-            $this->requestHistoryModel->add(
-                (int) $requestId,
-                (int) $userId,
-                'updated',
-                null,
-                null,
-                t('Request details updated by creator')
-            );
+        // Serialize edit with deletion and status changes. The audit and
+        // modified impact scores commit in the same transaction as the request.
+        try {
+            $this->db->startTransaction();
+            $sql = 'SELECT * FROM requests WHERE id = ? AND is_deleted = 0';
+            if (DB_DRIVER !== 'sqlite') {
+                $sql .= ' FOR UPDATE';
+            }
+            $statement = $this->db->execute($sql, array((int) $requestId));
+            $locked = $statement ? $statement->fetch(\PDO::FETCH_ASSOC) : false;
+            if (!$locked || !$this->canEdit($locked, $userId)) {
+                $this->db->cancelTransaction();
+                return false;
+            }
+            $impact = $this->prepareImpactEdit($locked, $values);
+            if ($impact === false) {
+                $this->db->cancelTransaction();
+                return false;
+            }
+            if ($impact !== null) {
+                $data['score_total'] = empty($impact['rows']) ? null : $impact['total'];
+            }
+            if (!$this->activeRequests()->eq('id', (int) $requestId)->update($data)) {
+                $this->db->cancelTransaction();
+                return false;
+            }
+            $note = t('Request details updated by creator');
+            if ($impact !== null) {
+                if ($this->db->execute('DELETE FROM request_impact_scores WHERE request_id = ?', array((int) $requestId)) === false) {
+                    $this->db->cancelTransaction();
+                    return false;
+                }
+                foreach ($impact['rows'] as $row) {
+                    $row['request_id'] = (int) $requestId;
+                    if (!$this->db->table('request_impact_scores')->persist($row)) {
+                        $this->db->cancelTransaction();
+                        return false;
+                    }
+                }
+                $note .= ' | ' . t('Impact score') . ': ' . ($locked['score_total'] ?? '—') . ' → ' . ($data['score_total'] ?? '—');
+            }
+            if (!$this->requestHistoryModel->add((int) $requestId, (int) $userId, 'updated', null, null, $note)) {
+                $this->db->cancelTransaction();
+                return false;
+            }
+            $this->db->closeTransaction();
+            return true;
+        } catch (\Throwable $e) {
+            $this->db->cancelTransaction();
+            $this->logger->error('RequestPlugin: edit failed for request #' . (int) $requestId);
+            return false;
         }
-        return $ok;
     }
 
 
     public function getInboxForContext($userId, array $ctx = null)
     {
-        $q = $this->db->table(self::TABLE)
+        $q = $this->activeRequests()
             ->eq('current_holder_id', (int)$userId)
             ->neq('status', self::STATUS_COMPLETED)
             ->neq('status', self::STATUS_CANCELLED)
             ->neq('status', self::STATUS_REJECTED);
         if ($ctx && !empty($ctx['mode']) && $ctx['mode'] === 'role' && !empty($ctx['role_id'])) {
-            $q->eq('owner_role_id', (int)$ctx['role_id']);
+            $q->beginOr()->eq('owner_role_id', (int)$ctx['role_id'])->isNull('owner_role_id')->closeOr();
             if (!empty($ctx['project_id'])) {
                 $q->eq('project_id', (int)$ctx['project_id']);
             }
@@ -238,7 +442,7 @@ class RequestModel extends Base
         $userId = (int) $userId;
         $forwardedIds = $this->getRequestIdsForwardedBy($userId);
 
-        $q = $this->db->table(self::TABLE)->beginOr()
+        $q = $this->activeRequests()->beginOr()
             ->eq('requester_id', $userId);
         if (!empty($forwardedIds)) {
             $q->in('id', $forwardedIds);
@@ -280,7 +484,7 @@ class RequestModel extends Base
         $relatedIds = array_values(array_unique(array_filter($relatedIds)));
 
         try {
-            $rows = $this->db->table(self::TABLE)
+            $rows = $this->activeRequests()
                 ->in('status', array(
                     self::STATUS_COMPLETED,
                     self::STATUS_CANCELLED,
@@ -388,7 +592,7 @@ class RequestModel extends Base
      */
     public function countInbox($userId)
     {
-        return (int) $this->db->table(self::TABLE)
+        return (int) $this->activeRequests()
             ->eq('current_holder_id', (int) $userId)
             ->in('status', array(
                 self::STATUS_SUBMITTED,
@@ -401,7 +605,7 @@ class RequestModel extends Base
     public function getInbox($userId)
     {
         // Higher impact score first (urgent), then newest
-        return $this->db->table(self::TABLE)
+        return $this->activeRequests()
             ->eq('current_holder_id', $userId)
             ->neq('status', self::STATUS_COMPLETED)
             ->neq('status', self::STATUS_CANCELLED)
@@ -414,7 +618,7 @@ class RequestModel extends Base
 
     public function getAllForUser($userId)
     {
-        return $this->db->table(self::TABLE)
+        return $this->activeRequests()
             ->beginOr()
             ->eq('requester_id', $userId)
             ->eq('assignee_id', $userId)
@@ -435,7 +639,7 @@ class RequestModel extends Base
             $data['closed_at'] = date('Y-m-d H:i:s');
         }
 
-        return $this->db->table(self::TABLE)->eq('id', $requestId)->update($data);
+        return $this->activeRequests()->eq('id', $requestId)->update($data);
     }
 
     public function accept($requestId, $userId, $note = '')
@@ -474,10 +678,11 @@ class RequestModel extends Base
         return $ok;
     }
 
-    public function forward($requestId, $fromUserId, $toUserId, $note = '')
+    public function forward($requestId, $fromUserId, $toUserId, $note = '', $ownerRoleId = null)
     {
         $rq = $this->getById($requestId);
-        if (!$rq || (int) $rq['current_holder_id'] !== (int) $fromUserId) {
+        if (!$rq || (int) $rq['current_holder_id'] !== (int) $fromUserId
+            || in_array($rq['status'], array(self::STATUS_COMPLETED, self::STATUS_CANCELLED, self::STATUS_REJECTED), true)) {
             return false;
         }
 
@@ -485,12 +690,16 @@ class RequestModel extends Base
             return false;
         }
 
-        $ok = $this->db->table(self::TABLE)->eq('id', $requestId)->update(array(
+        $data = array(
             'assignee_id' => (int) $toUserId,
             'current_holder_id' => (int) $toUserId,
             'status' => self::STATUS_FORWARDED,
             'updated_at' => date('Y-m-d H:i:s'),
-        ));
+        );
+        if ($ownerRoleId !== null) {
+            $data['owner_role_id'] = (int) $ownerRoleId;
+        }
+        $ok = $this->activeRequests()->eq('id', $requestId)->eq('current_holder_id', (int) $fromUserId)->update($data);
 
         if ($ok) {
             $this->requestHistoryModel->add($requestId, $fromUserId, 'forwarded', $fromUserId, $toUserId, $note);
@@ -564,7 +773,7 @@ class RequestModel extends Base
             return false;
         }
 
-        $ok = $this->db->table(self::TABLE)->eq('id', $requestId)->update(array(
+        $ok = $this->activeRequests()->eq('id', $requestId)->update(array(
             'linked_task_id' => $taskId,
             'converted_by' => $userId,
             'converted_at' => date('Y-m-d H:i:s'),
@@ -620,6 +829,7 @@ class RequestModel extends Base
             $r['status_label'] = self::getStatuses()[$r['status']] ?? $r['status'];
             $r['priority_label'] = self::getPriorities()[$r['priority']] ?? $r['priority'];
             $r['is_converted'] = !empty($r['linked_task_id']);
+            $r['can_delete'] = $this->canDelete($r);
             $r['type_label'] = $this->typeLabel($r['request_type'] ?? 'other');
         }
 
@@ -668,7 +878,7 @@ class RequestModel extends Base
      */
     public function getBySourceTask($taskId)
     {
-        return $this->db->table(self::TABLE)
+        return $this->activeRequests()
             ->eq('source_task_id', (int) $taskId)
             ->desc('created_at')
             ->findAll();
