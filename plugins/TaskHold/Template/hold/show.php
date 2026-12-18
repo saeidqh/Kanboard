@@ -15,14 +15,14 @@
             #<?= (int)$hold['task_id'] ?>
         <?php endif ?>
     </p>
-    <p><strong><?= t('Title') ?>:</strong> <?= $this->text->e($hold['title']) ?></p>
-    <p><strong><?= t('Description') ?>:</strong></p>
-    <div class="th-desc"><?= nl2br($this->text->e($hold['description'] ?: '—')) ?></div>
+    <p><strong><?= t('Hold reason') ?>:</strong></p>
+    <div class="th-desc"><?= nl2br($this->text->e($hold['description'] ?: $hold['title'])) ?></div>
     <p>
         <strong><?= t('By') ?>:</strong>
         <?= $this->text->e(!empty($user['name']) ? $user['name'] : (!empty($user['username']) ? $user['username'] : '#'.$hold['user_id'])) ?>
     </p>
-    <p><strong><?= t('Created') ?>:</strong> <?= $this->dt->datetime($hold['created_at']) ?></p>
+    <p><strong><?= t('Started') ?>:</strong> <?= $this->dt->datetime($hold['created_at']) ?></p>
+    <p><strong><?= t('Duration (hours)') ?>:</strong> <?= number_format(max(0, ((int)$hold['released_at'] ?: time()) - (int)$hold['created_at']) / 3600, 2) ?></p>
     <p>
         <strong><?= t('Status') ?>:</strong>
         <?php if (!empty($hold['is_active'])): ?>

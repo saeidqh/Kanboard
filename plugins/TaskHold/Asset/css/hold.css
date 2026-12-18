@@ -33,3 +33,16 @@
 }
 #th-pending-banner h4 { margin: 0 0 8px; font-size: 14px; }
 #th-pending-banner a { font-weight: 600; }
+
+/* Dedicated pre-move modal; independent of theme modal selectors. */
+.th2-backdrop { position:fixed; inset:0; z-index:2147483000; background:rgba(15,23,42,.48); display:flex; align-items:center; justify-content:center; padding:16px; }
+.th2-dialog { width: min(520px,100%); color:#172033; background:#fff; border:1px solid #d9e1ec; border-radius:12px; box-shadow:0 12px 35px rgba(15,23,42,.2); padding:24px; margin:0; box-sizing:border-box; }
+.th2-dialog h2 { font-size:20px; margin:0 0 16px; color:#172033; }
+.th2-dialog label { display:block; font-weight:600; margin-bottom:8px; }
+.th2-dialog textarea { display:block; width:100%; box-sizing:border-box; border:1px solid #a8b4c7; border-radius:6px; padding:10px; font:inherit; resize:vertical; background:#fff; color:#172033; }
+.th2-dialog textarea:focus { outline:2px solid #2563eb; outline-offset:1px; }
+.th2-error { color:#b91c1c; margin-top:8px; }
+.th2-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:18px; }
+.th2-actions button { border-radius:6px; padding:9px 16px; font-weight:600; cursor:pointer; }
+.th2-cancel { background:#fff; border:1px solid #b7c2d1; color:#172033; }
+.th2-save { color:white; background:#2563eb; border:1px solid #2563eb; }

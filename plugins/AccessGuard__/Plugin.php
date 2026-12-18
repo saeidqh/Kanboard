@@ -4,6 +4,7 @@ namespace Kanboard\Plugin\AccessGuard;
 
 use Kanboard\Core\Plugin\Base;
 use Kanboard\Plugin\AccessGuard\Policy\AccessPolicy;
+use Kanboard\Plugin\AccessGuard\Model\AssignedSubtaskTimeTrackingModel;
 
 class Plugin extends Base
 {
@@ -12,7 +13,13 @@ class Plugin extends Base
         // ۱. تزریق CSS فقط و فقط برای کاربران با نقش Expert درون پروژه
         $this->template->hook->attach('template:layout:head', 'AccessGuard:guard/head');
 
-        // Override subtask timer to show for assignee even without full edit permission
+        // Keep the escaped title separate from the status action, everywhere the core helper is used.
+        $this->helper->register('subtask', '\Kanboard\Plugin\AccessGuard\Helper\GuardedSubtaskHelper');
+
+        // The timer requires its own action permission, not general subtask edit permission.
+        $this->container['subtaskTimeTrackingModel'] = $this->container->factory(function ($c) {
+            return new AssignedSubtaskTimeTrackingModel($c);
+        });
         $this->template->setTemplateOverride('subtask/timer', 'AccessGuard:subtask/timer');
 
         // ۲. هوک امنیتی سرور برای جلوگیری از ایجاد تسک
@@ -48,7 +55,7 @@ class Plugin extends Base
 
     public function getPluginVersion()
     {
-        return '1.0.0';
+        return '1.1.0';
     }
 
     public function getPluginDescription()

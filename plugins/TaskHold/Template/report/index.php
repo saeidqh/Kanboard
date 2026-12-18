@@ -41,20 +41,22 @@
         <tr>
             <th><?= t('Hold #') ?></th>
             <th><?= t('Task') ?></th>
-            <th><?= t('Reason title') ?></th>
+            <th><?= t('Hold reason') ?></th>
             <th><?= t('By') ?></th>
-            <th><?= t('Created') ?></th>
+            <th><?= t('Started') ?></th>
+            <th><?= t('Released') ?></th>
+            <th><?= t('Duration (hours)') ?></th>
             <th><?= t('Status') ?></th>
         </tr>
     </thead>
     <tbody>
     <?php if (empty($rows)): ?>
-        <tr><td colspan="6"><?= t('No hold records.') ?></td></tr>
+        <tr><td colspan="8"><?= t('No hold records.') ?></td></tr>
     <?php else: ?>
         <?php foreach ($rows as $r): ?>
             <tr>
                 <td>
-                    <a href="<?= $this->url->href('TaskHoldController', 'show', array('plugin' => 'TaskHold', 'hold_id' => $r['id'])) ?>">
+                    <a href="<?= $this->url->href('TaskHoldController', 'show', array('plugin' => 'TaskHold', 'hold_id' => $r['id'], 'project_id' => $r['project_id'])) ?>">
                         HOLD-<?= (int)$r['id'] ?>
                     </a>
                 </td>
@@ -64,9 +66,11 @@
                         <?= $this->text->e(isset($r['task_title']) ? $r['task_title'] : '') ?>
                     </a>
                 </td>
-                <td><?= $this->text->e($r['title']) ?></td>
+                <td><?= $this->text->e($r['description'] ?: $r['title']) ?></td>
                 <td><?= $this->text->e(!empty($r['user_name']) ? $r['user_name'] : $r['username']) ?></td>
                 <td><?= $this->dt->datetime($r['created_at']) ?></td>
+                <td><?= !empty($r['released_at']) ? $this->dt->datetime($r['released_at']) : '—' ?></td>
+                <td><?= number_format($r['duration_seconds']/3600,2) ?></td>
                 <td>
                     <?php if (!empty($r['is_active'])): ?>
                         <span class="th-badge th-badge-active"><?= t('Active') ?></span>

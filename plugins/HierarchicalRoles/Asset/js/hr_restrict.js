@@ -22,6 +22,10 @@
     var href = norm(el.getAttribute('href') || el.getAttribute('data-url') || '');
     var txt = norm(el.textContent);
     if (!href && !txt) return false;
+    // Subtask status/timer actions have their own project permissions.
+    // "subtaskstatuscontroller" contains "taskstatus"; never hide these controls.
+    if (el.matches('.js-subtask-toggle-timer, .js-subtask-toggle-status') ||
+        href.indexOf('subtaskstatuscontroller') !== -1) return false;
     if (href.indexOf('taskstatus') !== -1 || href.indexOf('taskmodification') !== -1) return true;
     if (href.indexOf('action=close') !== -1 || href.indexOf('action=edit') !== -1) return true;
     if (/\/task\/\d+\/(edit|close|confirmation)\b/.test(href)) return true;

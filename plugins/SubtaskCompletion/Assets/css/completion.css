@@ -1,0 +1,53 @@
+/* Scoped to the native subtask table; no global role/menu/filter styling. */
+.sc-subtasks .sc-title { gap: 6px; flex-wrap: wrap; align-items: center; }
+.sc-subtasks .sc-title-text { overflow-wrap: anywhere; }
+.sc-subtasks .sc-status {
+    margin-inline-start: 5px; font-size: 11px; padding: 2px 6px;
+    border: 1px solid currentColor; border-radius: 5px; white-space: nowrap;
+}
+.sc-subtasks .sc-status-0 { color: #64748b; }
+.sc-subtasks .sc-status-1 { color: #b45309; }
+.sc-subtasks .sc-status-2 { color: #15803d; }
+.sc-subtasks .sc-start { margin-inline-start: 5px; font-size: 12px; white-space: nowrap; }
+.sc-subtasks .sc-done-col { width: 135px; }
+.sc-subtasks .sc-done-cell { vertical-align: middle; }
+.sc-subtasks .sc-done-controls { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.sc-subtasks .sc-checkbox {
+    appearance: none; -webkit-appearance: none; display: inline-grid; place-items: center;
+    flex: 0 0 15px; width: 15px; height: 15px; margin: 0; opacity: 1;
+    border: 1px solid #94a3b8; background: #fff; border-radius: 3px;
+}
+.sc-subtasks .sc-checkbox:checked { background: #16a34a; border-color: #16a34a; }
+.sc-subtasks .sc-checkbox:checked::after {
+    content: ""; width: 7px; height: 4px; border: solid white; border-width: 0 0 2px 2px;
+    transform: rotate(-45deg) translateY(-1px);
+}
+.sc-subtasks .sc-done-form { margin: 0; display: inline-flex; padding: 0; }
+.sc-subtasks .sc-done-button {
+    border: 1px solid #15803d; border-radius: 5px; background: #15803d;
+    color: #fff; font: inherit; font-weight: 600; padding: 5px 9px;
+    cursor: pointer; white-space: nowrap; line-height: 1.1;
+}
+.sc-subtasks .sc-done-button:hover { background: #166534; border-color: #166534; color: #fff; }
+.sc-subtasks .sc-done-button:focus-visible { outline: 2px solid #16a34a; outline-offset: 2px; }
+.sc-subtasks .sc-complete-label { color: #15803d; font-weight: 600; white-space: nowrap; }
+.sc-permission { color: #a16207; font-size: 11px; white-space: normal; }
+
+/* Reopen and timer buttons are scoped to our plugin only. */
+.sc-subtasks .sc-reopen-button {
+    border: 1px solid #a16207; border-radius: 5px; background: #fff8e5;
+    color: #92400e; font: inherit; font-weight: 600; padding: 5px 9px;
+    cursor: pointer; white-space: nowrap; line-height: 1.1;
+}
+.sc-subtasks .sc-reopen-button:hover { background: #fef3c7; color: #78350f; }
+.sc-subtasks .sc-reopen-button:focus-visible { outline: 2px solid #d97706; outline-offset: 2px; }
+.sc-timer .sc-timer-toggle { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-inline-start: 4px; }
+.sc-timer a.sc-timer-button {
+    display: inline-flex; align-items: center; gap: 3px; text-decoration: none;
+    white-space: nowrap; font-size: 12px; font-weight: 600;
+    border: 1px solid #2563eb; background: #eff6ff; color: #1d4ed8;
+    border-radius: 5px; padding: 4px 7px; line-height: 1.1;
+}
+.sc-timer a.sc-timer-button:hover { background: #dbeafe; color: #1e40af; }
+.sc-timer a.sc-timer-running { background: #fff7ed; border-color: #c2410c; color: #9a3412; }
+.sc-timer .sc-timer-age, .sc-timer .sc-timer-note { font-size: 11px; color: #64748b; }

@@ -1,3 +1,13 @@
+<?php
+use Kanboard\Model\SubtaskModel;
+
+$currentUserId = (int) $this->user->getId();
+$isAssignee = $currentUserId > 0 && $currentUserId === (int) $subtask['user_id'];
+$isRunning = ! empty($subtask['is_timer_started']);
+$isDone = (int) $subtask['status'] === SubtaskModel::STATUS_DONE;
+$canUseTimer = $isAssignee
+    && $this->user->hasProjectAccess('SubtaskStatusController', 'timer', (int) $task['project_id']);
+?>
 <span class="subtask-time-tracking">
     <?php if (! empty($subtask['time_spent'])): ?>
         <?= t('%sh spent', n($subtask['time_spent'])) ?>
@@ -9,13 +19,7 @@
         <?= t('%sh estimated', n($subtask['time_estimated'])) ?>
     <?php endif ?>
 
-    <?php
-    // Show timer if current user is the assignee (relaxed condition)
-    // Original core condition also required SubtaskController/edit permission
-    $isAssignee = ((int)$subtask['user_id'] === (int)$this->user->getId());
-    $hasEdit = $this->user->hasProjectAccess('SubtaskController', 'edit', $task['project_id']);
-    ?>
-    <?php if ($isAssignee || $hasEdit): ?>
+    <?php if ($canUseTimer && (! $isDone || $isRunning)): ?>
         <?= $this->subtask->renderTimer($task, $subtask) ?>
     <?php endif ?>
 </span>
