@@ -1,0 +1,31 @@
+/* Only explicitly classified user content and natural-language fields. */
+body [data-cbidi-dir="rtl"][data-cbidi-kind] { direction:rtl !important; }
+body [data-cbidi-dir="ltr"][data-cbidi-kind] { direction:ltr !important; }
+
+body [data-cbidi-dir][data-cbidi-kind="block"],
+body [data-cbidi-dir][data-cbidi-kind="editor"] { text-align:start !important; }
+
+[data-cbidi-kind="block"],
+[data-cbidi-kind="inline"] { unicode-bidi:isolate; }
+
+textarea[data-cbidi-kind="editor"],
+[contenteditable][data-cbidi-kind="editor"],
+.th3-reason[data-cbidi-kind="block"],
+.req-comment-body[data-cbidi-kind="block"],
+.chat-message-body[data-cbidi-kind="block"] {
+    unicode-bidi:plaintext;
+}
+
+/* Isolate English identifiers and code within Persian sentences. */
+[data-cbidi-fixed],
+.markdown pre,
+.markdown code,
+.markdown kbd,
+.markdown samp {
+    direction:ltr !important;
+    unicode-bidi:isolate;
+}
+.markdown pre { text-align:left !important; }
+
+/* Preserve native whitespace, typography, and existing theme widths. */
+[data-cbidi-kind="block"]:not(table):not(tr):not(td):not(th) { overflow-wrap:anywhere; }

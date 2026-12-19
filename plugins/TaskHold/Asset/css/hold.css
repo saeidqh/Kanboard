@@ -46,3 +46,26 @@
 .th2-actions button { border-radius:6px; padding:9px 16px; font-weight:600; cursor:pointer; }
 .th2-cancel { background:#fff; border:1px solid #b7c2d1; color:#172033; }
 .th2-save { color:white; background:#2563eb; border:1px solid #2563eb; }
+
+/* Task-detail Hold history (same accordion structure as Description). */
+.th3-hold-details .th3-summary-title { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
+.th3-hold-details .th3-summary-title .th-badge { margin-inline-start:auto; }
+.th3-content { padding:12px; }
+.th3-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-block-end:12px; }
+.th3-metric { background:var(--th3-card-bg,#f8fafc); border:1px solid #d5dce5; border-radius:8px; padding:11px 12px; min-width:0; }
+.th3-metric > span { display:block; font-size:12px; opacity:.78; margin-block-end:5px; }
+.th3-metric > strong { display:block; font-size:17px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.th3-subdued { opacity:.76; }
+.th3-note { font-size:12px; padding:4px 0; opacity:.8; }
+.th3-history { display:grid; gap:10px; }
+.th3-period { border:1px solid #d5dce5; border-radius:8px; padding:13px; min-width:0; background:var(--th3-card-bg,#fff); }
+.th3-period-active { border-inline-start:4px solid #d97706; }
+.th3-period-header { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.th3-id { font-weight:700; font-size:13px; }
+.th3-period-duration { margin-inline-start:auto; font-variant-numeric:tabular-nums; font-size:14px; }
+.th3-period-meta { display:flex; flex-wrap:wrap; gap:7px 17px; margin:9px 0 11px; font-size:12px; }
+.th3-period-meta span { opacity:.72; }
+.th3-reason { white-space:pre-wrap; overflow-wrap:anywhere; text-align:start; unicode-bidi:plaintext; line-height:1.75; border-block-start:1px solid #d5dce5; padding-block-start:10px; }
+body.night-mode .th3-hold-details, body.dark-mode .th3-hold-details { --th3-card-bg:#1f2937; }
+@media(prefers-color-scheme:dark) { body:not(.light-mode) .th3-hold-details { --th3-card-bg:transparent; } }
+@media(max-width:680px) { .th3-metrics { grid-template-columns:1fr; } }

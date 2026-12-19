@@ -10,6 +10,7 @@ class Plugin extends Base
 {
     public function initialize()
     {
+        $this->helper->register('holdDetails', '\\Kanboard\\Plugin\\TaskHold\\Helper\\HoldDetailsHelper');
         $this->container['taskHoldModel'] = $this->container->factory(function ($c) {
             return new Model\TaskHoldModel($c);
         });
@@ -27,6 +28,8 @@ class Plugin extends Base
         $this->hook->on('template:layout:css', array('template' => 'plugins/TaskHold/Asset/css/hold.css'));
         $this->hook->on('template:layout:js', array('template' => 'plugins/TaskHold/Asset/js/hold.js'));
 
+        $this->hook->on('template:layout:js', array('template' => 'plugins/TaskHold/Asset/js/hold-duration.js'));
+
         // Native task closing ends a running hold, including closure in-place.
         $plugin = $this;
         $this->dispatcher->addListener(TaskModel::EVENT_CLOSE, function ($event) use ($plugin) {
@@ -43,6 +46,6 @@ class Plugin extends Base
     public function getPluginName() { return 'Task Hold'; }
     public function getPluginDescription() { return 'Require reason before entering Hold; record each hold period and duration.'; }
     public function getPluginAuthor() { return 'Saeid'; }
-    public function getPluginVersion() { return '2.0.0'; }
+    public function getPluginVersion() { return '2.1.1'; }
     public function getCompatibleVersion() { return '>=1.2.20'; }
 }

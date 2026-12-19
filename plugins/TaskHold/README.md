@@ -1,6 +1,11 @@
-# TaskHold 2.0.0 (for the supplied customized Kanboard / MariaDB project)
+# TaskHold 2.1.0 (for the supplied customized Kanboard / MariaDB project)
 
 This replaces the old TaskHold 1.1.0's after-move pending form. It uses the supplied native BoardDragAndDrop prototype and BoardAjaxController save endpoint. No core file replacement.
+
+## 2.1.0 changes
+- Show a Description-style Hold reasons accordion with full escaped reason, recorded creation and release date, actor, state and duration for each period.
+- Display total known hold time and live current time with a client-side elapsed counter based on server-rendered duration. Released periods are frozen. No per-second DB updates. No history is shown for tasks without authorized Hold records.
+- No changes to the previously working drag, mandatory reason, database schema or report model.
 
 ## Installation
 - Back up the existing TaskHold folder and DB. Move the old folder completely outside plugins and extract this replacement so plugins/TaskHold/Plugin.php exists.
@@ -25,3 +30,12 @@ This replaces the old TaskHold 1.1.0's after-move pending form. It uses the supp
 6. Test two users moving the same task, stale source, unauthorized role, closed task and invalid destination. Verify other task positions and history.
 7. Test time tracking, forwarding, accepting progress, report permissions and board refreshing.
 8. PHP/runtime integration testing requires the actual MariaDB/PHP environment; the JS files have syntax and isolated behavior checks.
+
+
+### 2.1.1 – task-detail template access fix
+
+The Kanboard Template magic getter resolves **registered helpers**, not
+container model services. Register HoldDetailsHelper and retrieve authorized
+records and actor labels through it. An empty view shows "No visible hold
+records"; unexpected failures are logged and show a generic unavailable message.
+No new migration, changes to hold persistence, or access-policy relaxation.
